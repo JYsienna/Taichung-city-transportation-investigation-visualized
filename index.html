@@ -37,6 +37,22 @@
       stroke: #0f172a !important;
       stroke-width: 1.8px !important;
     }
+    .mrt-station-dot {
+      transition: r 0.15s ease;
+    }
+    .mrt-station-dot:hover {
+      stroke: #0f172a !important;
+      stroke-width: 2.2px !important;
+    }
+    .mrt-station-label {
+      pointer-events: none;
+      user-select: none;
+      paint-order: stroke;
+      stroke: rgba(255, 255, 255, 0.94);
+      stroke-width: 2.6px;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
@@ -147,6 +163,64 @@
           全臺中市範圍
         </button>
       </div>
+
+      <!-- 捷運路網疊圖控制列 -->
+      <div class="w-full pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-bold text-slate-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-lg">
+            <input id="chk-show-mrt" type="checkbox" checked class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+            <span>疊加臺中捷運路網</span>
+          </label>
+
+          <div id="mrt-line-toggles" class="flex flex-wrap items-center gap-1.5">
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50/70 text-emerald-900 font-medium">
+              <input type="checkbox" data-mrt-line="green" checked class="mrt-line-chk rounded border-slate-300 text-emerald-600" />
+              <span class="w-3 h-1 rounded-full bg-emerald-600 inline-block"></span>
+              <span>綠線（已通車）</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50/40 text-emerald-800">
+              <input type="checkbox" data-mrt-line="green_ext" checked class="mrt-line-chk rounded border-slate-300 text-emerald-500" />
+              <span class="w-3 h-0.5 border-t-2 border-dashed border-emerald-500 inline-block"></span>
+              <span>綠線延伸</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50/70 text-blue-900 font-medium">
+              <input type="checkbox" data-mrt-line="blue" checked class="mrt-line-chk rounded border-slate-300 text-blue-600" />
+              <span class="w-3 h-1 rounded-full bg-blue-600 inline-block"></span>
+              <span>藍線（興建中）</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50/40 text-blue-800">
+              <input type="checkbox" data-mrt-line="blue_ext" checked class="mrt-line-chk rounded border-slate-300 text-blue-500" />
+              <span class="w-3 h-0.5 border-t-2 border-dashed border-blue-500 inline-block"></span>
+              <span>藍線延太平</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-orange-200 bg-orange-50/70 text-orange-900 font-medium">
+              <input type="checkbox" data-mrt-line="orange" checked class="mrt-line-chk rounded border-slate-300 text-orange-500" />
+              <span class="w-3 h-0.5 border-t-2 border-dashed border-orange-500 inline-block"></span>
+              <span>橘線（機場捷運）</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-purple-200 bg-purple-50/70 text-purple-900 font-medium">
+              <input type="checkbox" data-mrt-line="purple" checked class="mrt-line-chk rounded border-slate-300 text-purple-600" />
+              <span class="w-3 h-0.5 border-t-2 border-dashed border-purple-600 inline-block"></span>
+              <span>紫線（屯區環狀）</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-red-200 bg-red-50/70 text-red-900 font-medium">
+              <input type="checkbox" data-mrt-line="red" checked class="mrt-line-chk rounded border-slate-300 text-red-600" />
+              <span class="w-3 h-0.5 border-t-2 border-dashed border-red-600 inline-block"></span>
+              <span>紅線（崇德豐原）</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none px-2 py-0.5 rounded-md border border-pink-300 bg-pink-50/80 text-pink-900 font-medium" title="問卷中所詢問之大慶—中興大學—美術館—勤美—科博館—中國醫—一中街規劃路線">
+              <input type="checkbox" data-mrt-line="survey_lrt" checked class="mrt-line-chk rounded border-slate-300 text-pink-600" />
+              <span class="w-3 h-0.5 border-t-2 border-dotted border-pink-500 inline-block"></span>
+              <span>問卷擬議輕軌</span>
+            </label>
+          </div>
+        </div>
+
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-600">
+          <input id="chk-show-mrt-stations" type="checkbox" checked class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+          <span>顯示車站節點與站名（放大檢視）</span>
+        </label>
+      </div>
     </section>
 
     <!-- 地圖與右側統計分析區 -->
@@ -177,8 +251,12 @@
         <div class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
           <div class="flex flex-wrap items-center gap-4">
             <div class="flex items-center gap-1.5">
-              <span class="w-3 h-3 rounded-full bg-emerald-600 border-2 border-emerald-200 inline-block"></span>
-              <span class="font-medium text-slate-700">同區活動（如：西屯區 → 西屯區）</span>
+              <span class="inline-flex items-center gap-0.5">
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#a7f3d0" title="區內極近距離"></span>
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#10b981" title="區內中距離"></span>
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#064e3b" title="區內較遠距離"></span>
+              </span>
+              <span class="font-medium text-slate-700">同區活動（近淺 → 遠深）</span>
             </div>
             <div class="flex items-center gap-1.5">
               <span class="inline-flex items-center gap-0.5">
@@ -372,6 +450,186 @@
       "外埔區": [120.6650, 24.3300], "大安區": [120.5850, 24.3650]
     };
 
+    // 臺中捷運已通車、興建中與規劃中路網幾何與主要站點資料
+    const TAICHUNG_MRT_LINES = [
+      {
+        id: "green",
+        name: "捷運綠線（烏日文心北屯線）",
+        status: "已通車營運",
+        color: "#16a34a",
+        dashed: false,
+        width: 3.1,
+        stations: [
+          { name: "北屯總站", coord: [120.7068, 24.1892], major: true },
+          { name: "舊社", coord: [120.7048, 24.1835] },
+          { name: "松竹", coord: [120.7018, 24.1802], major: true },
+          { name: "四維國小", coord: [120.6928, 24.1738] },
+          { name: "文心崇德", coord: [120.6849, 24.1722], major: true },
+          { name: "文心中清", coord: [120.6725, 24.1724], major: true },
+          { name: "文華高中", coord: [120.6632, 24.1695] },
+          { name: "文心櫻花", coord: [120.6548, 24.1652] },
+          { name: "市政府", coord: [120.6492, 24.1618], major: true },
+          { name: "水安宮", coord: [120.6472, 24.1538] },
+          { name: "文心森林公園", coord: [120.6468, 24.1455] },
+          { name: "南屯", coord: [120.6468, 24.1388] },
+          { name: "豐樂公園", coord: [120.6468, 24.1312] },
+          { name: "大慶", coord: [120.6478, 24.1192], major: true },
+          { name: "九張犁", coord: [120.6412, 24.1135] },
+          { name: "九德", coord: [120.6345, 24.1095] },
+          { name: "烏日", coord: [120.6258, 24.1082] },
+          { name: "高鐵台中站", coord: [120.6156, 24.1118], major: true }
+        ]
+      },
+      {
+        id: "green_ext",
+        name: "捷運綠線延伸線（大坑／彰化）",
+        status: "綜合規劃推進中",
+        color: "#22c55e",
+        dashed: true,
+        dashArray: "5,3",
+        width: 2.3,
+        segments: [
+          [
+            { name: "舊社", coord: [120.7048, 24.1835] },
+            { name: "軍功寮", coord: [120.7205, 24.1818] },
+            { name: "大坑經補庫", coord: [120.7355, 24.1802], major: true }
+          ],
+          [
+            { name: "高鐵台中站", coord: [120.6156, 24.1118] },
+            { name: "成功嶺", coord: [120.5945, 24.1125] },
+            { name: "渡船頭（往彰化）", coord: [120.5765, 24.1055], major: true }
+          ]
+        ]
+      },
+      {
+        id: "blue",
+        name: "捷運藍線（臺中港－新建國市場）",
+        status: "工程興建中",
+        color: "#2563eb",
+        dashed: false,
+        width: 3.1,
+        stations: [
+          { name: "臺中港", coord: [120.5315, 24.2585], major: true },
+          { name: "梧棲", coord: [120.5455, 24.2505] },
+          { name: "童綜合", coord: [120.5562, 24.2435] },
+          { name: "沙鹿車站", coord: [120.5625, 24.2368], major: true },
+          { name: "靜宜大學", coord: [120.5768, 24.2255] },
+          { name: "弘光科大", coord: [120.5835, 24.2175] },
+          { name: "正英路", coord: [120.5912, 24.2065] },
+          { name: "東海別墅", coord: [120.5985, 24.1852], major: true },
+          { name: "榮總／東海大學", coord: [120.6062, 24.1815] },
+          { name: "澄清醫院", coord: [120.6185, 24.1765] },
+          { name: "秋紅谷", coord: [120.6385, 24.1672] },
+          { name: "市政府（藍線）", coord: [120.6492, 24.1618], major: true },
+          { name: "忠明國小", coord: [120.6595, 24.1572] },
+          { name: "科博館", coord: [120.6662, 24.1542], major: true },
+          { name: "茄苳腳", coord: [120.6735, 24.1492] },
+          { name: "第二市場", coord: [120.6795, 24.1428] },
+          { name: "臺中車站", coord: [120.6852, 24.1368], major: true },
+          { name: "新建國市場", coord: [120.6952, 24.1342], major: true }
+        ]
+      },
+      {
+        id: "blue_ext",
+        name: "捷運藍線延伸太平",
+        status: "可行性研究審議中",
+        color: "#3b82f6",
+        dashed: true,
+        dashArray: "5,3",
+        width: 2.3,
+        stations: [
+          { name: "新建國市場", coord: [120.6952, 24.1342] },
+          { name: "樂業路", coord: [120.7055, 24.1328] },
+          { name: "太平路", coord: [120.7165, 24.1292] },
+          { name: "東平路", coord: [120.7275, 24.1255], major: true }
+        ]
+      },
+      {
+        id: "orange",
+        name: "機場捷運（橘線：臺中國際機場－霧峰）",
+        status: "綜合規劃啟動",
+        color: "#f97316",
+        dashed: true,
+        dashArray: "6,3",
+        width: 2.5,
+        stations: [
+          { name: "臺中國際機場", coord: [120.6012, 24.2625], major: true },
+          { name: "六寶", coord: [120.6255, 24.2425] },
+          { name: "大雅", coord: [120.6485, 24.2255], major: true },
+          { name: "水湳轉運中心", coord: [120.6585, 24.1985] },
+          { name: "水湳經貿園區", coord: [120.6645, 24.1845], major: true },
+          { name: "文心中清（橘線）", coord: [120.6725, 24.1724], major: true },
+          { name: "中國醫／育德路", coord: [120.6805, 24.1585] },
+          { name: "臺中公園／一中", coord: [120.6845, 24.1465], major: true },
+          { name: "臺中車站（橘線）", coord: [120.6852, 24.1368], major: true },
+          { name: "中興大學", coord: [120.6765, 24.1215], major: true },
+          { name: "大里國光", coord: [120.6795, 24.1045] },
+          { name: "臺中軟體園區", coord: [120.6925, 24.0855], major: true },
+          { name: "霧峰市區", coord: [120.7005, 24.0635] },
+          { name: "省議會紀念園區", coord: [120.7055, 24.0515], major: true }
+        ]
+      },
+      {
+        id: "purple",
+        name: "屯區捷運環狀線（紫線）",
+        status: "可行性研究審議中",
+        color: "#9333ea",
+        dashed: true,
+        dashArray: "6,3",
+        width: 2.4,
+        stations: [
+          { name: "大坑經補庫", coord: [120.7355, 24.1802], major: true },
+          { name: "部子／祥順", coord: [120.7335, 24.1645] },
+          { name: "太平中山", coord: [120.7285, 24.1485] },
+          { name: "太平東平（轉乘藍延）", coord: [120.7275, 24.1255], major: true },
+          { name: "立仁／甲堤", coord: [120.7155, 24.1115] },
+          { name: "大里德芳南", coord: [120.6925, 24.1035], major: true },
+          { name: "大里國光（轉乘橘線）", coord: [120.6795, 24.1045] },
+          { name: "樹王／文心南", coord: [120.6625, 24.1115] },
+          { name: "大慶（轉乘綠線）", coord: [120.6478, 24.1192], major: true }
+        ]
+      },
+      {
+        id: "red",
+        name: "崇德豐原線（紅線）",
+        status: "可行性研究規劃中",
+        color: "#dc2626",
+        dashed: true,
+        dashArray: "6,3",
+        width: 2.4,
+        stations: [
+          { name: "新民高中（一中）", coord: [120.6868, 24.1565], major: true },
+          { name: "崇德進化", coord: [120.6858, 24.1635] },
+          { name: "文心崇德（紅線）", coord: [120.6849, 24.1722], major: true },
+          { name: "崇德松竹", coord: [120.6845, 24.1815] },
+          { name: "洲際棒球場", coord: [120.6838, 24.1985], major: true },
+          { name: "潭子潭雅", coord: [120.6885, 24.2155] },
+          { name: "豐富園區", coord: [120.7055, 24.2365] },
+          { name: "葫蘆墩公園", coord: [120.7165, 24.2485] },
+          { name: "豐原車站", coord: [120.7235, 24.2545], major: true }
+        ]
+      },
+      {
+        id: "survey_lrt",
+        name: "問卷擬議新輕軌路線（大慶－一中街）",
+        status: "本問卷調查評估路線",
+        color: "#ec4899",
+        dashed: true,
+        dashArray: "2.5,3.5",
+        width: 2.6,
+        stations: [
+          { name: "大慶", coord: [120.6478, 24.1192], major: true },
+          { name: "中山醫學大學", coord: [120.6515, 24.1228] },
+          { name: "中興大學", coord: [120.6765, 24.1215], major: true },
+          { name: "國美館", coord: [120.6632, 24.1408] },
+          { name: "勤美綠園道", coord: [120.6645, 24.1502], major: true },
+          { name: "科博館", coord: [120.6662, 24.1542] },
+          { name: "中國醫藥大學", coord: [120.6805, 24.1585] },
+          { name: "一中街", coord: [120.6852, 24.1498], major: true }
+        ]
+      }
+    ];
+
     // =========================================================================
     // 2. 幾何取樣與距離色階函式
     // =========================================================================
@@ -380,6 +638,7 @@
     const BASE_TRAIL_WIDTH = 2.4;
     const MIN_TRAIL_WIDTH = 0.45;
     const MAX_DIST_NORM_KM = 24.0;
+    const MAX_SAME_DIST_NORM_KM = 6.5;
 
     function computeDotRadius(d, progress, currentK) {
       const baseR = BASE_DOT_RADIUS + (d.targetRadiusBase - BASE_DOT_RADIUS) * progress;
@@ -415,16 +674,21 @@
       const toRad = deg => (deg * Math.PI) / 180;
       const [lon1, lat1] = coord1;
       const [lon2, lat2] = coord2;
-      const R = 6371.0;
       const dLat = toRad(lat2 - lat1);
       const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
-                Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return 6371 * c;
     }
 
-    // 距離顏色映射器（近距離淺色 -> 遠距離深色，標準化範圍 0 ~ 24 km）
+    // 距離顏色映射器（近距離淺色 -> 遠距離深色）
+    const sameDistColorScale = d3.scaleSequential()
+      .domain([0, 1])
+      .interpolator(d3.interpolateRgb("#a7f3d0", "#064e3b")); // 淺薄荷綠 -> 深森林綠
+
     const weekdayDistColorScale = d3.scaleSequential()
       .domain([0, 1])
       .interpolator(d3.interpolateRgb("#fecdd3", "#881337")); // 淺粉紅 -> 深酒紅
@@ -434,6 +698,11 @@
       .interpolator(d3.interpolateRgb("#c7d2fe", "#1e1b4b")); // 淺靛藍 -> 深靛紫
 
     function getTrajectoryColor(d, modeType) {
+      if (d.isSame) {
+        const sameNorm = Math.min(1, Math.max(0.05, d.distanceKm / MAX_SAME_DIST_NORM_KM));
+        const sameT = Math.pow(sameNorm, 0.78);
+        return sameDistColorScale(sameT);
+      }
       const norm = Math.min(1, Math.max(0.08, d.distanceKm / MAX_DIST_NORM_KM));
       const t = Math.pow(norm, 0.78);
       // 外縣市流動直接視為跨區移動，統一依平日/假日色階與移動距離著色
@@ -492,6 +761,9 @@
     let showTrailExtIn = true;
     let showTrailExtOut = true;
     let showDots = true;
+    let showMrtOverlay = true;
+    let showMrtStations = true;
+    const enabledMrtLines = new Set(["green", "green_ext", "blue", "blue_ext", "orange", "purple", "red", "survey_lrt"]);
     let animFrameId = null;
 
     const mapInstances = {};
@@ -623,8 +895,10 @@
       const zoomRoot = svg.append("g").attr("class", "zoom-root");
       const mapLayer = zoomRoot.append("g").attr("class", "map-layer");
       const externalBoxLayer = zoomRoot.append("g").attr("class", "external-box-layer");
+      const mrtLayer = zoomRoot.append("g").attr("class", "mrt-layer");
       const flowLayer = zoomRoot.append("g").attr("class", "flow-layer");
       const dotLayer = zoomRoot.append("g").attr("class", "dot-layer");
+      const mrtStationLayer = zoomRoot.append("g").attr("class", "mrt-station-layer");
       const labelLayer = zoomRoot.append("g").attr("class", "label-layer");
 
       const featureCollection = { type: "FeatureCollection", features: taichungFeatures };
@@ -639,8 +913,10 @@
         zoomRoot,
         mapLayer,
         externalBoxLayer,
+        mrtLayer,
         flowLayer,
         dotLayer,
+        mrtStationLayer,
         labelLayer,
         projection,
         pathGenerator,
@@ -777,6 +1053,112 @@
 
       labels.exit().remove();
 
+      // 2.5 疊加臺中捷運路網與車站節點
+      const activeMrtLines = showMrtOverlay
+        ? TAICHUNG_MRT_LINES.filter(line => enabledMrtLines.has(line.id))
+        : [];
+
+      const linePathsData = [];
+      const stationNodesData = [];
+      const seenStationKeys = new Set();
+
+      activeMrtLines.forEach(line => {
+        const segments = line.segments || [line.stations];
+        segments.forEach((seg, segIdx) => {
+          linePathsData.push({
+            uid: `${line.id}-seg-${segIdx}`,
+            line,
+            points: seg
+          });
+          seg.forEach((st, stIdx) => {
+            const stKey = `${line.id}-${st.name}-${stIdx}`;
+            if (!seenStationKeys.has(stKey)) {
+              seenStationKeys.add(stKey);
+              stationNodesData.push({
+                uid: stKey,
+                name: st.name,
+                coord: st.coord,
+                major: Boolean(st.major),
+                line
+              });
+            }
+          });
+        });
+      });
+
+      const mrtLineBuilder = d3.line()
+        .x(d => instance.projection(d.coord)[0])
+        .y(d => instance.projection(d.coord)[1])
+        .curve(d3.curveCatmullRom.alpha(0.45));
+
+      const mrtPaths = instance.mrtLayer.selectAll("path.mrt-route-path")
+        .data(linePathsData, d => d.uid);
+
+      mrtPaths.enter()
+        .append("path")
+        .attr("class", "mrt-route-path")
+        .attr("fill", "none")
+        .attr("stroke-linecap", "round")
+        .attr("stroke-linejoin", "round")
+        .merge(mrtPaths)
+        .attr("d", d => mrtLineBuilder(d.points))
+        .attr("stroke", d => d.line.color)
+        .attr("stroke-opacity", d => d.line.dashed ? 0.78 : 0.88)
+        .attr("stroke-width", d => d.line.width / Math.pow(currentK, 0.55))
+        .attr("stroke-dasharray", d => d.line.dashed ? (d.line.dashArray || "5,3") : null);
+
+      mrtPaths.exit().remove();
+
+      const visibleStations = (showMrtOverlay && showMrtStations) ? stationNodesData : [];
+      const mrtDots = instance.mrtStationLayer.selectAll("circle.mrt-station-dot")
+        .data(visibleStations, d => d.uid);
+
+      mrtDots.enter()
+        .append("circle")
+        .attr("class", "mrt-station-dot cursor-pointer")
+        .merge(mrtDots)
+        .attr("cx", d => instance.projection(d.coord)[0])
+        .attr("cy", d => instance.projection(d.coord)[1])
+        .attr("r", d => (d.major ? 3.2 : 2.1) / Math.pow(currentK, 0.55))
+        .attr("fill", "#ffffff")
+        .attr("stroke", d => d.line.color)
+        .attr("stroke-width", d => (d.major ? 1.7 : 1.2) / Math.pow(currentK, 0.55))
+        .on("mouseenter", function (event, d) {
+          ttDistrict.textContent = `${d.name}站｜${d.line.name}`;
+          ttInfo.innerHTML = `建設進度：<b>${d.line.status}</b>`;
+          tooltip.classList.remove("hidden");
+        })
+        .on("mousemove", function (event) {
+          tooltip.style.left = `${Math.min(window.innerWidth - 280, event.clientX + 14)}px`;
+          tooltip.style.top = `${Math.max(12, event.clientY - 24)}px`;
+        })
+        .on("mouseleave", function () {
+          tooltip.classList.add("hidden");
+        });
+
+      mrtDots.exit().remove();
+
+      // 放大檢視時顯示重要捷運站名（避免全區視圖過於擁擠）
+      const visibleStationLabels = (showMrtOverlay && showMrtStations && currentK >= 1.8)
+        ? visibleStations.filter(d => d.major || currentK >= 3.2)
+        : [];
+
+      const mrtLabels = instance.mrtStationLayer.selectAll("text.mrt-station-label")
+        .data(visibleStationLabels, d => d.uid);
+
+      mrtLabels.enter()
+        .append("text")
+        .attr("class", "mrt-station-label font-medium")
+        .merge(mrtLabels)
+        .attr("x", d => instance.projection(d.coord)[0] + 4.5 / Math.pow(currentK, 0.65))
+        .attr("y", d => instance.projection(d.coord)[1] - 3.5 / Math.pow(currentK, 0.65))
+        .attr("font-size", `${9.2 / Math.pow(currentK, 0.75)}px`)
+        .style("stroke-width", `${2.4 / Math.pow(currentK, 0.75)}px`)
+        .attr("fill", d => d.line.color)
+        .text(d => d.name);
+
+      mrtLabels.exit().remove();
+
       // 3. 選擇性繪製移動軌跡貝茲曲線
       const trailFlows = showTrails
         ? visibleFlows.filter(d => {
@@ -803,15 +1185,13 @@
         .attr("d", d => {
           const p0 = instance.projection(d.originCoord);
           const p1 = instance.projection(d.destCoord);
-          if (d.isSame) {
-            const pc = computeBezierControl(p0, p1);
-            return `M${p0[0]},${p0[1]} Q${pc[0]},${pc[1]} ${p1[0]},${p1[1]}`;
-          }
           const pc = computeBezierControl(p0, p1);
           return `M${p0[0]},${p0[1]} Q${pc[0]},${pc[1]} ${p1[0]},${p1[1]}`;
         })
-        .attr("stroke", d => d.isSame ? "#059669" : getTrajectoryColor(d, instance.modeType))
-        .attr("stroke-opacity", d => d.isSame ? 0.65 : (0.42 + 0.48 * Math.min(1, d.distanceKm / MAX_DIST_NORM_KM)))
+        .attr("stroke", d => getTrajectoryColor(d, instance.modeType))
+        .attr("stroke-opacity", d => d.isSame
+          ? (0.48 + 0.45 * Math.min(1, d.distanceKm / MAX_SAME_DIST_NORM_KM))
+          : (0.42 + 0.48 * Math.min(1, d.distanceKm / MAX_DIST_NORM_KM)))
         .attr("stroke-width", d => computeTrailWidth(d, currentK))
         .attr("stroke-dasharray", d => d.isExternal ? "4,3" : null)
         .attr("marker-end", d => `url(#${d.isSame ? instance.sameArrowMarkerId : instance.arrowMarkerId})`);
@@ -850,12 +1230,11 @@
         .attr("fill", d => {
           if (migrationProgress < 0.04) return "#0284c7";
           if (d.isUnanswered) return "#64748b";
-          if (d.isSame) return "#059669";
           return getTrajectoryColor(d, instance.modeType);
         })
         .attr("stroke", d => {
           if (migrationProgress < 0.04 || d.isUnanswered) return "#ffffff";
-          if (d.isSame) return "#a7f3d0";
+          if (d.isSame) return d.distanceKm < 2.2 ? "#065f46" : "#ecfdf5";
           return d.distanceKm < 6 ? "#475569" : "#ffffff";
         })
         .attr("stroke-width", d => {
@@ -902,6 +1281,33 @@
       instance.flowLayer.selectAll("path.flow-arc")
         .attr("stroke-width", d => computeTrailWidth(d, currentK));
 
+      instance.mrtLayer.selectAll("path.mrt-route-path")
+        .attr("stroke-width", d => d.line.width / Math.pow(currentK, 0.55));
+
+      instance.mrtStationLayer.selectAll("circle.mrt-station-dot")
+        .attr("r", d => (d.major ? 3.2 : 2.1) / Math.pow(currentK, 0.55))
+        .attr("stroke-width", d => (d.major ? 1.7 : 1.2) / Math.pow(currentK, 0.55));
+
+      const visibleStationLabels = (showMrtOverlay && showMrtStations && currentK >= 1.8)
+        ? instance.mrtStationLayer.selectAll("circle.mrt-station-dot").data().filter(d => d.major || currentK >= 3.2)
+        : [];
+
+      const mrtLabels = instance.mrtStationLayer.selectAll("text.mrt-station-label")
+        .data(visibleStationLabels, d => d.uid);
+
+      mrtLabels.enter()
+        .append("text")
+        .attr("class", "mrt-station-label font-medium")
+        .merge(mrtLabels)
+        .attr("x", d => instance.projection(d.coord)[0] + 4.5 / Math.pow(currentK, 0.65))
+        .attr("y", d => instance.projection(d.coord)[1] - 3.5 / Math.pow(currentK, 0.65))
+        .attr("font-size", `${9.2 / Math.pow(currentK, 0.75)}px`)
+        .style("stroke-width", `${2.4 / Math.pow(currentK, 0.75)}px`)
+        .attr("fill", d => d.line.color)
+        .text(d => d.name);
+
+      mrtLabels.exit().remove();
+
       instance.dotLayer.selectAll("circle.active-dot")
         .attr("cx", d => {
           const p0 = instance.projection(d.originCoord);
@@ -921,12 +1327,11 @@
         .attr("fill", d => {
           if (migrationProgress < 0.04) return "#0284c7";
           if (d.isUnanswered) return "#64748b";
-          if (d.isSame) return "#059669";
           return getTrajectoryColor(d, instance.modeType);
         })
         .attr("stroke", d => {
           if (migrationProgress < 0.04 || d.isUnanswered) return "#ffffff";
-          if (d.isSame) return "#a7f3d0";
+          if (d.isSame) return d.distanceKm < 2.2 ? "#065f46" : "#ecfdf5";
           return d.distanceKm < 6 ? "#475569" : "#ffffff";
         });
     }
@@ -1525,11 +1930,18 @@ for ax, (col_name, title, cmap) in zip(axes, modes):
 
         for dest_zone in dest_list:
             dest_pt = sample_point(dest_zone, rng)
+            dist_km = haversine_km(origin_pt, dest_pt)
             if home_zone == dest_zone:
-                ax.scatter(dest_pt.x, dest_pt.y, color="#059669", s=marker_size, zorder=4, edgecolors="white", linewidth=0.6)
+                same_t = min(1.0, max(0.18, (dist_km / 6.5) ** 0.78))
+                same_color = plt.cm.Greens(same_t)
+                ax.annotate(
+                    "", xy=(dest_pt.x, dest_pt.y), xytext=(origin_pt.x, origin_pt.y),
+                    arrowprops=dict(arrowstyle="->", color=same_color, lw=trail_lw, alpha=0.58, connectionstyle="arc3,rad=0.18"),
+                    zorder=3
+                )
+                ax.scatter(dest_pt.x, dest_pt.y, color=same_color, s=marker_size, zorder=4, edgecolors="#065F46", linewidth=0.5)
             else:
                 # 依移動距離（0~24 km）映射到色階：距離越近越淺，越遠越深
-                dist_km = haversine_km(origin_pt, dest_pt)
                 norm_t = min(1.0, max(0.22, (dist_km / 24.0) ** 0.78))
                 flow_color = cmap(norm_t)
 
@@ -1576,6 +1988,36 @@ plt.show()`;
       document.getElementById("chk-show-labels").addEventListener("change", (e) => {
         showLabels = e.target.checked;
         refreshAllMapsAndStats();
+      });
+
+      const chkShowMrt = document.getElementById("chk-show-mrt");
+      const chkShowMrtStations = document.getElementById("chk-show-mrt-stations");
+      const mrtLineCheckboxes = document.querySelectorAll(".mrt-line-chk");
+
+      chkShowMrt.addEventListener("change", (e) => {
+        showMrtOverlay = e.target.checked;
+        chkShowMrtStations.disabled = !showMrtOverlay;
+        mrtLineCheckboxes.forEach(cb => {
+          cb.disabled = !showMrtOverlay;
+        });
+        refreshAllMapsAndStats();
+      });
+
+      chkShowMrtStations.addEventListener("change", (e) => {
+        showMrtStations = e.target.checked;
+        refreshAllMapsAndStats();
+      });
+
+      mrtLineCheckboxes.forEach(cb => {
+        cb.addEventListener("change", (e) => {
+          const lineId = e.target.getAttribute("data-mrt-line");
+          if (e.target.checked) {
+            enabledMrtLines.add(lineId);
+          } else {
+            enabledMrtLines.delete(lineId);
+          }
+          refreshAllMapsAndStats();
+        });
       });
 
       const chkTrails = document.getElementById("chk-show-trails");
