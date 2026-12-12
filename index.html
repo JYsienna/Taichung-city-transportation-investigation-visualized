@@ -594,6 +594,7 @@
 
       const defs = svg.append("defs");
       const arrowMarkerId = `arrow-${instanceKey}`;
+      const sameArrowMarkerId = `arrow-same-${instanceKey}`;
 
       defs.append("marker")
         .attr("id", arrowMarkerId)
@@ -606,6 +607,18 @@
         .append("path")
         .attr("d", "M0,-4L8,0L0,4Z")
         .attr("fill", modeType === "weekday" ? "#be123c" : "#3730a3");
+
+      defs.append("marker")
+        .attr("id", sameArrowMarkerId)
+        .attr("viewBox", "0 -4 8 8")
+        .attr("refX", 7)
+        .attr("refY", 0)
+        .attr("markerWidth", 5)
+        .attr("markerHeight", 5)
+        .attr("orient", "auto")
+        .append("path")
+        .attr("d", "M0,-4L8,0L0,4Z")
+        .attr("fill", "#059669");
 
       const zoomRoot = svg.append("g").attr("class", "zoom-root");
       const mapLayer = zoomRoot.append("g").attr("class", "map-layer");
@@ -634,7 +647,8 @@
         width,
         height,
         currentTransform: d3.zoomIdentity,
-        arrowMarkerId
+        arrowMarkerId,
+        sameArrowMarkerId
       };
 
       const zoomBehavior = d3.zoom()
@@ -766,7 +780,8 @@
       // 3. 選擇性繪製移動軌跡貝茲曲線
       const trailFlows = showTrails
         ? visibleFlows.filter(d => {
-            if (d.isUnanswered || d.isSame) return false;
+            if (d.isUnanswered) return false;
+            if (trailScope === "cross" && d.isSame) return false;
             if (!showTrailExtIn && d.origin === OUTSIDE_HOME_SHORT) return false;
             if (!showTrailExtOut && d.dest === OUTSIDE_DEST_LABEL) return false;
             if (trailScope === "selected") {
@@ -788,14 +803,18 @@
         .attr("d", d => {
           const p0 = instance.projection(d.originCoord);
           const p1 = instance.projection(d.destCoord);
+          if (d.isSame) {
+            const pc = computeBezierControl(p0, p1);
+            return `M${p0[0]},${p0[1]} Q${pc[0]},${pc[1]} ${p1[0]},${p1[1]}`;
+          }
           const pc = computeBezierControl(p0, p1);
           return `M${p0[0]},${p0[1]} Q${pc[0]},${pc[1]} ${p1[0]},${p1[1]}`;
         })
-        .attr("stroke", d => getTrajectoryColor(d, instance.modeType))
-        .attr("stroke-opacity", d => 0.42 + 0.48 * Math.min(1, d.distanceKm / MAX_DIST_NORM_KM))
+        .attr("stroke", d => d.isSame ? "#059669" : getTrajectoryColor(d, instance.modeType))
+        .attr("stroke-opacity", d => d.isSame ? 0.65 : (0.42 + 0.48 * Math.min(1, d.distanceKm / MAX_DIST_NORM_KM)))
         .attr("stroke-width", d => computeTrailWidth(d, currentK))
         .attr("stroke-dasharray", d => d.isExternal ? "4,3" : null)
-        .attr("marker-end", `url(#${instance.arrowMarkerId})`);
+        .attr("marker-end", d => `url(#${d.isSame ? instance.sameArrowMarkerId : instance.arrowMarkerId})`);
 
       arcs.exit().remove();
 
