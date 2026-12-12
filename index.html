@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>臺中市居住與平假日活動區流向散布模擬器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+    }
+    .district-path {
+      transition: fill 0.18s ease, stroke-width 0.18s ease;
+    }
+    .district-path:hover {
+      fill: #f1f5f9;
+      stroke: #0f172a;
+    }
+    .district-label {
+      pointer-events: none;
+      user-select: none;
+      paint-order: stroke;
+      stroke: rgba(255, 255, 255, 0.92);
+      stroke-width: 3px;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .active-dot {
+      transition: opacity 0.15s ease;
+    }
+    .active-dot:hover {
+      stroke: #0f172a !important;
+      stroke-width: 1.8px !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+  <!-- 頂部標題與導覽列 -->
+  <header class="bg-white border-b border-slate-200 px-4 py-3 shadow-xs sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+          臺中市居住與平假日主要活動區流向散布模擬器
+        </h1>
+        <p class="text-xs text-slate-500">
+          資料來源：輕軌問卷（共 85 筆回覆）｜顏色依移動距離（近淺 → 遠深），點面積依複選活動區數量比例縮小
+        </p>
+      </div>
+
+      <!-- 視圖分頁切換 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-medium">
+          <button id="btn-view-weekday" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs transition">
+            平日主要活動區
+          </button>
+          <button id="btn-view-weekend" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+            假日主要活動區
+          </button>
+          <button id="btn-view-compare" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+            平日 vs 假日並排比較
+          </button>
+        </div>
+
+        <button id="btn-toggle-code" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium shadow-xs transition">
+          檢視 Python 程式碼
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主操作控制列 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-3 flex flex-col gap-3">
+    <section class="bg-white rounded-xl border border-slate-200 p-3 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+      <!-- 遷移播放控制 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-reset-home" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold transition">
+          1. 重置回居住地
+        </button>
+        <button id="btn-play-migration" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow-xs transition">
+          2. 執行移動動畫
+        </button>
+        <button id="btn-snap-dest" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+          3. 直接顯示活動區散布
+        </button>
+        <span id="anim-status-badge" class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+          狀態：已抵達活動區 (100%)
+        </span>
+      </div>
+
+      <!-- 軌跡、篩選與縮放控制 -->
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-slate-700">
+          <input id="chk-show-labels" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+          <span>顯示行政區名稱</span>
+        </label>
+
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none font-medium text-slate-700">
+          <input id="chk-show-trails" type="checkbox" class="rounded border-slate-300 text-rose-600 focus:ring-rose-500" />
+          <span>顯示移動軌跡</span>
+        </label>
+
+        <select id="select-trail-scope" disabled class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 disabled:opacity-50">
+          <option value="cross">僅跨區移動軌跡</option>
+          <option value="all">全部移動軌跡</option>
+          <option value="selected">僅所選行政區軌跡</option>
+        </select>
+
+        <label class="inline-flex items-center gap-1 cursor-pointer select-none text-slate-600">
+          <input id="chk-trail-ext-in" type="checkbox" checked disabled class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 disabled:opacity-40" />
+          <span>外縣市流入</span>
+        </label>
+
+        <label class="inline-flex items-center gap-1 cursor-pointer select-none text-slate-600">
+          <input id="chk-trail-ext-out" type="checkbox" checked disabled class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 disabled:opacity-40" />
+          <span>外縣市流出</span>
+        </label>
+
+        <label class="inline-flex items-center gap-1 cursor-pointer select-none text-slate-600">
+          <input id="chk-show-dots" type="checkbox" checked disabled class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 disabled:opacity-40" />
+          <span>顯示點位</span>
+        </label>
+
+        <select id="select-flow-filter" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700">
+          <option value="all">顯示全部受訪者</option>
+          <option value="cross">僅顯示跨區移動</option>
+          <option value="same">僅顯示同區活動</option>
+        </select>
+
+        <button id="btn-resample" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+          重新隨機散布
+        </button>
+        <button id="btn-zoom-urban" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-medium transition">
+          聚焦市中心
+        </button>
+        <button id="btn-zoom-reset" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+          全臺中市範圍
+        </button>
+      </div>
+    </section>
+
+    <!-- 地圖與右側統計分析區 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1">
+      <!-- 地圖畫布區 -->
+      <div class="lg:col-span-9 flex flex-col gap-3">
+        <div id="map-grid" class="grid grid-cols-1 gap-3 flex-1">
+          <!-- 單一地圖容器 -->
+          <div id="panel-primary" class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col relative min-h-[520px]">
+            <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <span id="title-primary" class="text-xs font-bold text-slate-800">平日主要活動區分布與移動流向</span>
+              <span class="text-[11px] text-slate-500">滾輪縮放｜拖曳平移｜點擊行政區檢視進出明細</span>
+            </div>
+            <div id="canvas-primary" class="w-full flex-1 relative bg-sky-50/30"></div>
+          </div>
+
+          <!-- 並排比較時的第二地圖容器（假日） -->
+          <div id="panel-secondary" class="hidden bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex-col relative min-h-[520px]">
+            <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <span id="title-secondary" class="text-xs font-bold text-slate-800">假日主要活動區分布與移動流向</span>
+              <span class="text-[11px] text-slate-500">滾輪縮放｜拖曳平移｜點擊行政區檢視進出明細</span>
+            </div>
+            <div id="canvas-secondary" class="w-full flex-1 relative bg-sky-50/30"></div>
+          </div>
+        </div>
+
+        <!-- 底部圖例與說明列 -->
+        <div class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-emerald-600 border-2 border-emerald-200 inline-block"></span>
+              <span class="font-medium text-slate-700">同區活動（如：西屯區 → 西屯區）</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center gap-0.5">
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#fda4af" title="近距離"></span>
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#e11d48" title="中距離"></span>
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#881337" title="遠距離"></span>
+              </span>
+              <span class="font-medium text-slate-700">平日跨區（近淺 → 遠深）</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center gap-0.5">
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#a5b4fc" title="近距離"></span>
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#4f46e5" title="中距離"></span>
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#1e1b4b" title="遠距離"></span>
+              </span>
+              <span class="font-medium text-slate-700">假日跨區（含外縣市流動，近淺 → 遠深）</span>
+            </div>
+            <div class="flex items-center gap-1.5 pl-2 border-l border-slate-200">
+              <span class="w-3 h-3 rounded-full bg-slate-600 inline-block" title="單選 1 區"></span>
+              <span class="w-2 h-2 rounded-full bg-slate-500 inline-block" title="複選 2~3 區"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block" title="複選 5 區以上"></span>
+              <span class="font-medium text-slate-700">點大小＝活動區複選權重（單選 100% 面積，複選 k 區依 1/√k 縮小）</span>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-500">
+            註：點與軌跡顏色深淺依實際直線距離（公里）漸層映射，距離越遠顏色越深；複選多區時點於移動後依面積等分縮小。
+          </div>
+        </div>
+      </div>
+
+      <!-- 右側行政區流向摘要面板 -->
+      <aside class="lg:col-span-3 bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs flex flex-col gap-3 text-xs">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+          <h2 class="font-bold text-slate-800 text-sm">行政區流向統計</h2>
+          <button id="btn-clear-district" class="hidden text-[11px] text-rose-600 hover:underline font-medium">
+            清除選取
+          </button>
+        </div>
+
+        <div id="selected-district-box" class="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+          <div class="font-semibold text-slate-800 mb-1" id="sel-dist-title">全臺中市總覽（85 筆問卷）</div>
+          <div class="text-slate-600 leading-relaxed" id="sel-dist-detail">
+            點擊地圖上任意行政區，可單獨突顯該區的居住流出與活動流入軌跡明細。
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto space-y-2 max-h-[420px] pr-1" id="top-flows-list">
+          <!-- 動態產生熱門流向排行 -->
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- 懸停提示框 -->
+  <div id="map-tooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 text-white rounded-xl px-3 py-2 text-xs shadow-lg max-w-xs border border-slate-700">
+    <div id="tt-district" class="font-bold text-amber-300 mb-1"></div>
+    <div id="tt-info" class="text-slate-200 leading-relaxed"></div>
+  </div>
+
+  <!-- Python 程式碼檢視彈窗 -->
+  <div id="code-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="font-bold text-slate-900 text-sm">完整 Python 資料分析與距離漸層流向散布圖程式碼</h3>
+        <div class="flex items-center gap-2">
+          <button id="btn-copy-code" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition">
+            複製程式碼
+          </button>
+          <button id="btn-close-code" class="px-3 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-medium transition">
+            關閉
+          </button>
+        </div>
+      </div>
+      <div class="p-4 overflow-auto bg-slate-900 text-slate-100 text-xs font-mono leading-relaxed flex-1">
+        <pre id="python-code-block"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 問卷原始資料（共 85 筆：居住行政區、平日主要活動區、假日主要活動區）
+    // =========================================================================
+    const SURVEY_RECORDS = [
+      {"id": 1, "home": "大里區", "weekday": ["東區", "南區", "西區", "北區", "中區", "大里區"], "weekend": ["東區", "南區", "西區", "北區", "中區", "大里區"]},
+      {"id": 2, "home": "大里區", "weekday": ["大里區"], "weekend": ["西區"]},
+      {"id": 3, "home": "大里區", "weekday": ["南區"], "weekend": ["大里區"]},
+      {"id": 4, "home": "大里區", "weekday": ["大里區"], "weekend": ["大里區"]},
+      {"id": 5, "home": "大雅區", "weekday": ["西屯區", "大雅區"], "weekend": ["西屯區", "北屯區", "豐原區", "大雅區", "后里區"]},
+      {"id": 6, "home": "大雅區", "weekday": ["大雅區"], "weekend": ["西區", "北區", "北屯區"]},
+      {"id": 7, "home": "大雅區", "weekday": ["大里區"], "weekend": ["北區"]},
+      {"id": 8, "home": "中區", "weekday": ["中區"], "weekend": ["中區"]},
+      {"id": 9, "home": "中區", "weekday": ["東區", "南區", "西區", "北區", "中區"], "weekend": ["東區", "南區", "西區", "北區", "中區"]},
+      {"id": 10, "home": "北屯區", "weekday": ["北屯區"], "weekend": []},
+      {"id": 11, "home": "北屯區", "weekday": ["南區", "西區", "中區", "北屯區"], "weekend": ["東區", "南區", "西區", "北區", "中區", "南屯區", "北屯區"]},
+      {"id": 12, "home": "北屯區", "weekday": ["北屯區"], "weekend": ["北區"]},
+      {"id": 13, "home": "北屯區", "weekday": ["北屯區"], "weekend": ["北屯區"]},
+      {"id": 14, "home": "北屯區", "weekday": ["北屯區"], "weekend": ["北屯區"]},
+      {"id": 15, "home": "北屯區", "weekday": ["北屯區"], "weekend": ["西屯區"]},
+      {"id": 16, "home": "北屯區", "weekday": ["大里區", "西屯區", "北屯區"], "weekend": ["東區", "西屯區", "北屯區"]},
+      {"id": 17, "home": "北區", "weekday": ["北區", "南屯區", "北屯區"], "weekend": ["北區", "北屯區"]},
+      {"id": 18, "home": "北區", "weekday": ["北區"], "weekend": ["北區"]},
+      {"id": 19, "home": "北區", "weekday": ["北區"], "weekend": ["西區"]},
+      {"id": 20, "home": "北區", "weekday": ["北區", "中區"], "weekend": ["北區"]},
+      {"id": 21, "home": "北區", "weekday": ["北區"], "weekend": ["北屯區", "外縣市或其他"]},
+      {"id": 22, "home": "北區", "weekday": ["北區"], "weekend": ["北區"]},
+      {"id": 23, "home": "北區", "weekday": ["北屯區"], "weekend": ["北屯區"]},
+      {"id": 24, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["西屯區"]},
+      {"id": 25, "home": "西屯區", "weekday": ["西屯區", "太平區"], "weekend": ["西屯區", "太平區"]},
+      {"id": 26, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["西區"]},
+      {"id": 27, "home": "西屯區", "weekday": ["西屯區", "北屯區", "烏日區"], "weekend": ["西屯區", "北屯區", "烏日區"]},
+      {"id": 28, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["南區"]},
+      {"id": 29, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["北區"]},
+      {"id": 30, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["西區", "北區", "西屯區", "南屯區"]},
+      {"id": 31, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["西區", "西屯區", "北屯區"]},
+      {"id": 32, "home": "西屯區", "weekday": ["北區"], "weekend": ["西區"]},
+      {"id": 33, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["南區", "西區", "中區", "外縣市或其他"]},
+      {"id": 34, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["太平區"]},
+      {"id": 35, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["東區"]},
+      {"id": 36, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["西區", "北區"]},
+      {"id": 37, "home": "西屯區", "weekday": ["西屯區"], "weekend": ["西區", "北區"]},
+      {"id": 38, "home": "西區", "weekday": ["西區", "中區"], "weekend": ["東區", "南區", "西區", "北區", "中區"]},
+      {"id": 39, "home": "西區", "weekday": ["西區"], "weekend": ["西區"]},
+      {"id": 40, "home": "我不住在台中但我日常活動區域在台中", "weekday": ["南區", "西屯區"], "weekend": ["西屯區"]},
+      {"id": 41, "home": "我不住在台中但我日常活動區域在台中", "weekday": ["東區"], "weekend": ["東區", "西區", "西屯區", "南屯區", "北屯區"]},
+      {"id": 42, "home": "我不住在台中但我日常活動區域在台中", "weekday": ["北區", "西屯區"], "weekend": ["東區", "南區", "西區"]},
+      {"id": 43, "home": "我不住在台中但我日常活動區域在台中", "weekday": ["西區"], "weekend": ["西區"]},
+      {"id": 44, "home": "我不住在台中但我日常活動區域在台中", "weekday": ["霧峰區"], "weekend": ["北區"]},
+      {"id": 45, "home": "我不住在台中但我日常活動區域在台中", "weekday": ["南區"], "weekend": ["東區"]},
+      {"id": 46, "home": "我不住在台中但我日常活動區域在台中", "weekday": ["東區", "南區", "西區", "北區"], "weekend": ["東區", "南區", "西區", "北區"]},
+      {"id": 47, "home": "沙鹿區", "weekday": ["沙鹿區"], "weekend": []},
+      {"id": 48, "home": "沙鹿區", "weekday": ["沙鹿區"], "weekend": ["梧棲區"]},
+      {"id": 49, "home": "沙鹿區", "weekday": ["沙鹿區"], "weekend": ["沙鹿區"]},
+      {"id": 50, "home": "沙鹿區", "weekday": ["北區", "豐原區", "沙鹿區"], "weekend": ["西區", "北區"]},
+      {"id": 51, "home": "東區", "weekday": ["東區", "西區", "北區", "中區"], "weekend": ["東區"]},
+      {"id": 52, "home": "東區", "weekday": ["東區", "南區"], "weekend": ["東區", "南區", "西區", "北區", "中區"]},
+      {"id": 53, "home": "東區", "weekday": ["南區"], "weekend": ["東區"]},
+      {"id": 54, "home": "東區", "weekday": ["東區", "北區"], "weekend": ["東區", "西區", "北區"]},
+      {"id": 55, "home": "南屯區", "weekday": ["南屯區"], "weekend": ["西區", "南屯區"]},
+      {"id": 56, "home": "南屯區", "weekday": ["西屯區", "南屯區"], "weekend": ["西屯區", "南屯區"]},
+      {"id": 57, "home": "南屯區", "weekday": ["南屯區"], "weekend": ["南屯區"]},
+      {"id": 58, "home": "南屯區", "weekday": ["南屯區"], "weekend": ["南屯區"]},
+      {"id": 59, "home": "南屯區", "weekday": ["南屯區"], "weekend": ["南屯區"]},
+      {"id": 60, "home": "南屯區", "weekday": ["南屯區"], "weekend": ["南區", "西區", "西屯區"]},
+      {"id": 61, "home": "南屯區", "weekday": ["北屯區"], "weekend": ["南區", "南屯區"]},
+      {"id": 62, "home": "南屯區", "weekday": ["北區"], "weekend": ["西區", "南屯區"]},
+      {"id": 63, "home": "南區", "weekday": ["東區", "南區", "北區", "中區", "大里區"], "weekend": []},
+      {"id": 64, "home": "南區", "weekday": ["南區", "大里區"], "weekend": []},
+      {"id": 65, "home": "南區", "weekday": ["南區", "西區", "大里區"], "weekend": []},
+      {"id": 66, "home": "南區", "weekday": ["南區"], "weekend": []},
+      {"id": 67, "home": "南區", "weekday": ["南區"], "weekend": []},
+      {"id": 68, "home": "南區", "weekday": ["北區"], "weekend": ["北區"]},
+      {"id": 69, "home": "南區", "weekday": ["北區"], "weekend": ["南區"]},
+      {"id": 70, "home": "南區", "weekday": ["新社區"], "weekend": ["南屯區"]},
+      {"id": 71, "home": "南區", "weekday": ["南區"], "weekend": ["南區"]},
+      {"id": 72, "home": "南區", "weekday": ["南區"], "weekend": ["南區", "中區", "大里區"]},
+      {"id": 73, "home": "南區", "weekday": ["南區"], "weekend": ["南屯區"]},
+      {"id": 74, "home": "南區", "weekday": ["南區", "西區"], "weekend": ["南區", "西區"]},
+      {"id": 75, "home": "神岡區", "weekday": ["北屯區"], "weekend": ["北屯區"]},
+      {"id": 76, "home": "梧棲區", "weekday": ["西屯區", "沙鹿區", "龍井區", "梧棲區", "清水區"], "weekend": ["西屯區", "沙鹿區", "龍井區", "梧棲區", "清水區"]},
+      {"id": 77, "home": "清水區", "weekday": ["西屯區"], "weekend": ["豐原區"]},
+      {"id": 78, "home": "新社區", "weekday": ["北區", "中區", "大里區"], "weekend": ["北區", "南屯區"]},
+      {"id": 79, "home": "龍井區", "weekday": ["龍井區"], "weekend": ["外縣市或其他"]},
+      {"id": 80, "home": "龍井區", "weekday": ["大雅區", "沙鹿區"], "weekend": ["大里區", "西屯區", "豐原區"]},
+      {"id": 81, "home": "豐原區", "weekday": ["北區", "西屯區", "豐原區"], "weekend": ["北區", "西屯區", "豐原區"]},
+      {"id": 82, "home": "豐原區", "weekday": ["北區", "豐原區"], "weekend": ["北區", "潭子區", "豐原區"]},
+      {"id": 83, "home": "豐原區", "weekday": ["豐原區"], "weekend": ["豐原區"]},
+      {"id": 84, "home": "豐原區", "weekday": ["東區"], "weekend": ["南區"]},
+      {"id": 85, "home": "霧峰區", "weekday": ["大里區"], "weekend": ["西區"]}
+    ];
+
+    const OUTSIDE_HOME_RAW = "我不住在台中但我日常活動區域在台中";
+    const OUTSIDE_HOME_SHORT = "外縣市居住";
+    const OUTSIDE_DEST_LABEL = "外縣市或其他";
+
+    const URBAN_DISTRICTS = new Set([
+      "中區", "東區", "南區", "西區", "北區", "北屯區", "西屯區", "南屯區", "大里區", "太平區", "烏日區", "大雅區", "潭子區"
+    ]);
+
+    // 臺中市 29 區中心參考座標（當外部 TopoJSON 無法載入時提供備援多邊形邊界）
+    const FALLBACK_DISTRICT_CENTERS = {
+      "中區": [120.6795, 24.1436], "東區": [120.6968, 24.1368], "南區": [120.6634, 24.1195],
+      "西區": [120.6645, 24.1475], "北區": [120.6820, 24.1660], "北屯區": [120.7250, 24.1850],
+      "西屯區": [120.6350, 24.1800], "南屯區": [120.6250, 24.1380], "太平區": [120.7650, 24.1280],
+      "大里區": [120.6880, 24.0950], "霧峰區": [120.7150, 24.0550], "烏日區": [120.6250, 24.0950],
+      "豐原區": [120.7350, 24.2520], "后里區": [120.7250, 24.3080], "石岡區": [120.7850, 24.2750],
+      "東勢區": [120.8450, 24.2600], "和平區": [121.0500, 24.2400], "新社區": [120.8150, 24.2050],
+      "潭子區": [120.7050, 24.2120], "大雅區": [120.6480, 24.2250], "神岡區": [120.6650, 24.2600],
+      "大肚區": [120.5650, 24.1450], "沙鹿區": [120.5680, 24.2350], "龍井區": [120.5450, 24.1900],
+      "梧棲區": [120.5300, 24.2550], "清水區": [120.5750, 24.2750], "大甲區": [120.6250, 24.3550],
+      "外埔區": [120.6650, 24.3300], "大安區": [120.5850, 24.3650]
+    };
+
+    // =========================================================================
+    // 2. 幾何取樣與距離色階函式
+    // =========================================================================
+    const BASE_DOT_RADIUS = 3.8;
+    const MIN_DOT_RADIUS = 1.75;
+    const BASE_TRAIL_WIDTH = 2.4;
+    const MIN_TRAIL_WIDTH = 0.45;
+    const MAX_DIST_NORM_KM = 24.0;
+
+    function computeDotRadius(d, progress, currentK) {
+      const baseR = BASE_DOT_RADIUS + (d.targetRadiusBase - BASE_DOT_RADIUS) * progress;
+      return Math.max(1.25, baseR / Math.pow(currentK, 0.52));
+    }
+
+    function computeTrailWidth(d, currentK) {
+      const k = Math.max(1, d.choiceCount || 1);
+      const baseW = Math.max(MIN_TRAIL_WIDTH, BASE_TRAIL_WIDTH / k);
+      return Math.max(0.3, baseW / Math.pow(currentK, 0.5));
+    }
+
+    function computeBezierControl(p0, p1) {
+      const mx = (p0[0] + p1[0]) / 2;
+      const my = (p0[1] + p1[1]) / 2;
+      const dx = p1[0] - p0[0];
+      const dy = p1[1] - p0[1];
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1e-3) return [mx, my];
+      const offset = Math.min(36, dist * 0.22);
+      return [mx - (dy / dist) * offset, my + (dx / dist) * offset];
+    }
+
+    function evalQuadraticBezier(p0, pc, p1, t) {
+      const oneMinusT = 1 - t;
+      const x = oneMinusT * oneMinusT * p0[0] + 2 * oneMinusT * t * pc[0] + t * t * p1[0];
+      const y = oneMinusT * oneMinusT * p0[1] + 2 * oneMinusT * t * pc[1] + t * t * p1[1];
+      return [x, y];
+    }
+
+    // 計算兩組經緯度座標之間的實際地理距離（公里，Haversine 公式）
+    function haversineDistanceKm(coord1, coord2) {
+      const toRad = deg => (deg * Math.PI) / 180;
+      const [lon1, lat1] = coord1;
+      const [lon2, lat2] = coord2;
+      const R = 6371.0;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // 距離顏色映射器（近距離淺色 -> 遠距離深色，標準化範圍 0 ~ 24 km）
+    const weekdayDistColorScale = d3.scaleSequential()
+      .domain([0, 1])
+      .interpolator(d3.interpolateRgb("#fecdd3", "#881337")); // 淺粉紅 -> 深酒紅
+
+    const weekendDistColorScale = d3.scaleSequential()
+      .domain([0, 1])
+      .interpolator(d3.interpolateRgb("#c7d2fe", "#1e1b4b")); // 淺靛藍 -> 深靛紫
+
+    function getTrajectoryColor(d, modeType) {
+      const norm = Math.min(1, Math.max(0.08, d.distanceKm / MAX_DIST_NORM_KM));
+      const t = Math.pow(norm, 0.78);
+      // 外縣市流動直接視為跨區移動，統一依平日/假日色階與移動距離著色
+      return modeType === "weekday" ? weekdayDistColorScale(t) : weekendDistColorScale(t);
+    }
+
+    function sampleRandomPointInZone(zoneName, featureLookup) {
+      if (zoneName === OUTSIDE_HOME_SHORT) {
+        return [120.475 + (Math.random() - 0.5) * 0.045, 24.065 + (Math.random() - 0.5) * 0.032];
+      }
+      if (zoneName === OUTSIDE_DEST_LABEL) {
+        return [120.475 + (Math.random() - 0.5) * 0.045, 24.335 + (Math.random() - 0.5) * 0.032];
+      }
+
+      const feature = featureLookup[zoneName];
+      if (!feature) {
+        const c = FALLBACK_DISTRICT_CENTERS[zoneName] || [120.675, 24.165];
+        return [c[0] + (Math.random() - 0.5) * 0.015, c[1] + (Math.random() - 0.5) * 0.015];
+      }
+
+      const bounds = d3.geoBounds(feature);
+      const minLon = bounds[0][0], minLat = bounds[0][1];
+      const maxLon = bounds[1][0], maxLat = bounds[1][1];
+
+      for (let i = 0; i < 120; i++) {
+        const pt = [
+          minLon + Math.random() * (maxLon - minLon),
+          minLat + Math.random() * (maxLat - minLat)
+        ];
+        if (d3.geoContains(feature, pt)) {
+          return pt;
+        }
+      }
+      return d3.geoCentroid(feature);
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    // =========================================================================
+    // 3. 應用程式狀態與軌跡生成引擎
+    // =========================================================================
+    let taichungFeatures = [];
+    let featureLookup = {};
+    let weekdayTrajectories = [];
+    let weekendTrajectories = [];
+
+    let currentView = "weekday";     // "weekday" | "weekend" | "compare"
+    let currentFilter = "all";       // "all" | "cross" | "same"
+    let selectedDistrict = null;
+    let migrationProgress = 1.0;
+    let showLabels = true;
+    let showTrails = false;
+    let trailScope = "cross";
+    let showTrailExtIn = true;
+    let showTrailExtOut = true;
+    let showDots = true;
+    let animFrameId = null;
+
+    const mapInstances = {};
+    const tooltip = document.getElementById("map-tooltip");
+    const ttDistrict = document.getElementById("tt-district");
+    const ttInfo = document.getElementById("tt-info");
+
+    function buildAllTrajectories() {
+      weekdayTrajectories = [];
+      weekendTrajectories = [];
+
+      SURVEY_RECORDS.forEach(record => {
+        const originZone = record.home === OUTSIDE_HOME_RAW ? OUTSIDE_HOME_SHORT : record.home;
+        const baseOriginCoord = sampleRandomPointInZone(originZone, featureLookup);
+
+        // 1. 平日活動軌跡
+        const wdList = record.weekday.length > 0 ? record.weekday : [originZone];
+        const wdCount = record.weekday.length;
+        const wdTargetRadius = wdCount <= 1
+          ? BASE_DOT_RADIUS
+          : Math.max(MIN_DOT_RADIUS, BASE_DOT_RADIUS / Math.sqrt(wdCount));
+
+        wdList.forEach((destZone, idx) => {
+          const isUnanswered = record.weekday.length === 0;
+          const destCoord = isUnanswered
+            ? baseOriginCoord
+            : sampleRandomPointInZone(destZone, featureLookup);
+          const isSame = originZone === destZone;
+          const isExternal = originZone === OUTSIDE_HOME_SHORT || destZone === OUTSIDE_DEST_LABEL;
+          const distanceKm = isUnanswered ? 0 : haversineDistanceKm(baseOriginCoord, destCoord);
+
+          weekdayTrajectories.push({
+            id: `wd-${record.id}-${idx}`,
+            respondentId: record.id,
+            origin: originZone,
+            dest: destZone,
+            allDests: record.weekday,
+            choiceCount: wdCount,
+            isUnanswered,
+            targetRadiusBase: wdTargetRadius,
+            originCoord: baseOriginCoord,
+            destCoord,
+            distanceKm,
+            isSame,
+            isExternal,
+            phaseOffset: Math.random()
+          });
+        });
+
+        // 2. 假日活動軌跡
+        const weList = record.weekend.length > 0 ? record.weekend : [originZone];
+        const weCount = record.weekend.length;
+        const weTargetRadius = weCount <= 1
+          ? BASE_DOT_RADIUS
+          : Math.max(MIN_DOT_RADIUS, BASE_DOT_RADIUS / Math.sqrt(weCount));
+
+        weList.forEach((destZone, idx) => {
+          const isUnanswered = record.weekend.length === 0;
+          const destCoord = isUnanswered
+            ? baseOriginCoord
+            : sampleRandomPointInZone(destZone, featureLookup);
+          const isSame = originZone === destZone;
+          const isExternal = originZone === OUTSIDE_HOME_SHORT || destZone === OUTSIDE_DEST_LABEL;
+          const distanceKm = isUnanswered ? 0 : haversineDistanceKm(baseOriginCoord, destCoord);
+
+          weekendTrajectories.push({
+            id: `we-${record.id}-${idx}`,
+            respondentId: record.id,
+            origin: originZone,
+            dest: destZone,
+            allDests: record.weekend,
+            choiceCount: weCount,
+            isUnanswered,
+            targetRadiusBase: weTargetRadius,
+            originCoord: baseOriginCoord,
+            destCoord,
+            distanceKm,
+            isSame,
+            isExternal,
+            phaseOffset: Math.random()
+          });
+        });
+      });
+    }
+
+    // =========================================================================
+    // 4. D3 地圖實例初始化與渲染引擎
+    // =========================================================================
+    function createMapInstance(containerId, instanceKey, modeType) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = "";
+      const width = container.clientWidth || 720;
+      const height = container.clientHeight || 520;
+
+      const svg = d3.select(container)
+        .append("svg")
+        .attr("width", "100%")
+        .attr("height", "100%")
+        .attr("viewBox", `0 0 ${width} ${height}`);
+
+      const defs = svg.append("defs");
+      const arrowMarkerId = `arrow-${instanceKey}`;
+
+      defs.append("marker")
+        .attr("id", arrowMarkerId)
+        .attr("viewBox", "0 -4 8 8")
+        .attr("refX", 7)
+        .attr("refY", 0)
+        .attr("markerWidth", 5)
+        .attr("markerHeight", 5)
+        .attr("orient", "auto")
+        .append("path")
+        .attr("d", "M0,-4L8,0L0,4Z")
+        .attr("fill", modeType === "weekday" ? "#be123c" : "#3730a3");
+
+      const zoomRoot = svg.append("g").attr("class", "zoom-root");
+      const mapLayer = zoomRoot.append("g").attr("class", "map-layer");
+      const externalBoxLayer = zoomRoot.append("g").attr("class", "external-box-layer");
+      const flowLayer = zoomRoot.append("g").attr("class", "flow-layer");
+      const dotLayer = zoomRoot.append("g").attr("class", "dot-layer");
+      const labelLayer = zoomRoot.append("g").attr("class", "label-layer");
+
+      const featureCollection = { type: "FeatureCollection", features: taichungFeatures };
+      const projection = d3.geoMercator().fitExtent([[32, 28], [width - 28, height - 28]], featureCollection);
+      const pathGenerator = d3.geoPath().projection(projection);
+
+      const instance = {
+        key: instanceKey,
+        modeType,
+        container,
+        svg,
+        zoomRoot,
+        mapLayer,
+        externalBoxLayer,
+        flowLayer,
+        dotLayer,
+        labelLayer,
+        projection,
+        pathGenerator,
+        width,
+        height,
+        currentTransform: d3.zoomIdentity,
+        arrowMarkerId
+      };
+
+      const zoomBehavior = d3.zoom()
+        .scaleExtent([0.85, 14])
+        .on("zoom", (event) => {
+          instance.currentTransform = event.transform;
+          zoomRoot.attr("transform", event.transform);
+          updateVisualPositions(instance);
+        });
+
+      svg.call(zoomBehavior);
+      instance.zoomBehavior = zoomBehavior;
+
+      mapInstances[instanceKey] = instance;
+      renderMapInstance(instance);
+    }
+
+    function filterTrajectories(rawList) {
+      return rawList.filter(d => {
+        if (currentFilter === "cross" && d.isSame) return false;
+        if (currentFilter === "same" && !d.isSame) return false;
+        if (selectedDistrict && d.origin !== selectedDistrict && d.dest !== selectedDistrict) {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    function renderMapInstance(instance) {
+      const currentK = instance.currentTransform.k || 1;
+      const rawFlows = instance.modeType === "weekday" ? weekdayTrajectories : weekendTrajectories;
+      const visibleFlows = filterTrajectories(rawFlows);
+
+      // 1. 繪製行政區底圖（僅顯示行政區名稱，不顯示人數）
+      const districts = instance.mapLayer.selectAll("path.district-path")
+        .data(taichungFeatures, d => d.properties.TOWNNAME);
+
+      districts.enter()
+        .append("path")
+        .attr("class", "district-path cursor-pointer")
+        .merge(districts)
+        .attr("d", instance.pathGenerator)
+        .attr("fill", d => {
+          const name = d.properties.TOWNNAME;
+          if (selectedDistrict === name) return "#fef3c7";
+          return "#ffffff";
+        })
+        .attr("stroke", d => selectedDistrict === d.properties.TOWNNAME ? "#d97706" : "#64748b")
+        .attr("stroke-width", d => (selectedDistrict === d.properties.TOWNNAME ? 1.8 : 0.85) / Math.pow(currentK, 0.5))
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          const clickedName = d.properties.TOWNNAME;
+          selectedDistrict = selectedDistrict === clickedName ? null : clickedName;
+          refreshAllMapsAndStats();
+        });
+
+      districts.exit().remove();
+
+      // 繪製外縣市虛擬框（左下：外縣市居住；左上：外縣市或其他）
+      const extZones = [
+        { name: OUTSIDE_HOME_SHORT, coord: [120.475, 24.065], sub: "跨縣市流入" },
+        { name: OUTSIDE_DEST_LABEL, coord: [120.475, 24.335], sub: "跨縣市流出" }
+      ];
+
+      const extGroups = instance.externalBoxLayer.selectAll("g.ext-zone")
+        .data(extZones, d => d.name);
+
+      const extEnter = extGroups.enter()
+        .append("g")
+        .attr("class", "ext-zone cursor-pointer");
+
+      extEnter.append("rect")
+        .attr("rx", 8)
+        .attr("ry", 8);
+
+      extEnter.append("text")
+        .attr("class", "ext-title font-semibold text-center")
+        .attr("text-anchor", "middle");
+
+      const extMerged = extEnter.merge(extGroups);
+      extMerged.attr("transform", d => {
+        const pt = instance.projection(d.coord);
+        return `translate(${pt[0]}, ${pt[1]})`;
+      }).on("click", (event, d) => {
+        event.stopPropagation();
+        selectedDistrict = selectedDistrict === d.name ? null : d.name;
+        refreshAllMapsAndStats();
+      });
+
+      extMerged.select("rect")
+        .attr("x", -44)
+        .attr("y", -22)
+        .attr("width", 88)
+        .attr("height", 44)
+        .attr("fill", d => selectedDistrict === d.name ? "#fef3c7" : "#fffbeb")
+        .attr("stroke", d => selectedDistrict === d.name ? "#d97706" : "#f59e0b")
+        .attr("stroke-dasharray", "4,2")
+        .attr("stroke-width", 1.1 / Math.pow(currentK, 0.5));
+
+      extMerged.select("text.ext-title")
+        .attr("y", 4)
+        .attr("font-size", `${Math.max(8, 10.5 / Math.pow(currentK, 0.45))}px`)
+        .attr("fill", "#92400e")
+        .text(d => d.name);
+
+      // 2. 繪製純行政區名稱標籤（不顯示數字，放大時隨縮放比例縮小，並支援開關隱藏）
+      const labelData = showLabels ? taichungFeatures : [];
+      const labels = instance.labelLayer.selectAll("text.district-label")
+        .data(labelData, d => d.properties.TOWNNAME);
+
+      labels.enter()
+        .append("text")
+        .attr("class", "district-label font-semibold")
+        .attr("text-anchor", "middle")
+        .merge(labels)
+        .attr("x", d => instance.pathGenerator.centroid(d)[0])
+        .attr("y", d => instance.pathGenerator.centroid(d)[1] + 3 / Math.pow(currentK, 0.85))
+        .attr("font-size", d => {
+          const isUrban = URBAN_DISTRICTS.has(d.properties.TOWNNAME);
+          const baseSize = isUrban ? 9.5 : 10.5;
+          return `${baseSize / Math.pow(currentK, 0.85)}px`;
+        })
+        .style("stroke-width", `${3 / Math.pow(currentK, 0.85)}px`)
+        .attr("fill", d => selectedDistrict === d.properties.TOWNNAME ? "#b45309" : "#1e293b")
+        .text(d => d.properties.TOWNNAME);
+
+      labels.exit().remove();
+
+      // 3. 選擇性繪製移動軌跡貝茲曲線
+      const trailFlows = showTrails
+        ? visibleFlows.filter(d => {
+            if (d.isUnanswered || d.isSame) return false;
+            if (!showTrailExtIn && d.origin === OUTSIDE_HOME_SHORT) return false;
+            if (!showTrailExtOut && d.dest === OUTSIDE_DEST_LABEL) return false;
+            if (trailScope === "selected") {
+              return selectedDistrict ? (d.origin === selectedDistrict || d.dest === selectedDistrict) : true;
+            }
+            return true;
+          })
+        : [];
+
+      const arcs = instance.flowLayer.selectAll("path.flow-arc")
+        .data(trailFlows, d => d.id);
+
+      arcs.enter()
+        .append("path")
+        .attr("class", "flow-arc")
+        .attr("fill", "none")
+        .attr("stroke-linecap", "round")
+        .merge(arcs)
+        .attr("d", d => {
+          const p0 = instance.projection(d.originCoord);
+          const p1 = instance.projection(d.destCoord);
+          const pc = computeBezierControl(p0, p1);
+          return `M${p0[0]},${p0[1]} Q${pc[0]},${pc[1]} ${p1[0]},${p1[1]}`;
+        })
+        .attr("stroke", d => getTrajectoryColor(d, instance.modeType))
+        .attr("stroke-opacity", d => 0.42 + 0.48 * Math.min(1, d.distanceKm / MAX_DIST_NORM_KM))
+        .attr("stroke-width", d => computeTrailWidth(d, currentK))
+        .attr("stroke-dasharray", d => d.isExternal ? "4,3" : null)
+        .attr("marker-end", `url(#${instance.arrowMarkerId})`);
+
+      arcs.exit().remove();
+
+      // 4. 繪製活動點位（當未顯示軌跡時強制顯示；開啟軌跡時可透過「顯示點位」選擇性切換）
+      const shouldRenderDots = !showTrails || showDots;
+      const dotData = shouldRenderDots ? visibleFlows : [];
+      const dots = instance.dotLayer.selectAll("circle.active-dot")
+        .data(dotData, d => d.id);
+
+      dots.enter()
+        .append("circle")
+        .attr("class", "active-dot cursor-pointer")
+        .merge(dots)
+        .attr("cx", d => {
+          const p0 = instance.projection(d.originCoord);
+          const p1 = instance.projection(d.destCoord);
+          if (d.isSame) {
+            return p0[0] + (p1[0] - p0[0]) * migrationProgress;
+          }
+          const pc = computeBezierControl(p0, p1);
+          return evalQuadraticBezier(p0, pc, p1, migrationProgress)[0];
+        })
+        .attr("cy", d => {
+          const p0 = instance.projection(d.originCoord);
+          const p1 = instance.projection(d.destCoord);
+          if (d.isSame) {
+            return p0[1] + (p1[1] - p0[1]) * migrationProgress;
+          }
+          const pc = computeBezierControl(p0, p1);
+          return evalQuadraticBezier(p0, pc, p1, migrationProgress)[1];
+        })
+        .attr("r", d => computeDotRadius(d, migrationProgress, currentK))
+        .attr("fill", d => {
+          if (migrationProgress < 0.04) return "#0284c7";
+          if (d.isUnanswered) return "#64748b";
+          if (d.isSame) return "#059669";
+          return getTrajectoryColor(d, instance.modeType);
+        })
+        .attr("stroke", d => {
+          if (migrationProgress < 0.04 || d.isUnanswered) return "#ffffff";
+          if (d.isSame) return "#a7f3d0";
+          return d.distanceKm < 6 ? "#475569" : "#ffffff";
+        })
+        .attr("stroke-width", d => {
+          const ratio = d.targetRadiusBase / BASE_DOT_RADIUS;
+          return Math.max(0.35, (0.95 * ratio) / Math.pow(currentK, 0.52));
+        })
+        .on("mouseenter", function (event, d) {
+          const scalePct = Math.round((d.targetRadiusBase / BASE_DOT_RADIUS) * 100);
+          ttDistrict.textContent = `受訪者 #${d.respondentId}（居住地：${d.origin}）`;
+          if (d.isUnanswered) {
+            ttInfo.innerHTML = `該時段活動區：未填寫（留守原居住地）<br/>點大小比例：100%（標準大小）`;
+          } else {
+            const destListText = d.allDests.join("、");
+            ttInfo.innerHTML = `目前點位目標：<b>${d.dest}</b>（${d.isSame ? "同區活動" : "跨區移動"}｜直線距離 <b>${d.distanceKm.toFixed(1)} km</b>）<br/>複選活動區（共 ${d.choiceCount} 區）：${destListText}<br/>移動後點半徑比例：<b>${scalePct}%</b>（面積權重 1/${d.choiceCount}）`;
+          }
+          tooltip.classList.remove("hidden");
+        })
+        .on("mousemove", function (event) {
+          tooltip.style.left = `${Math.min(window.innerWidth - 280, event.clientX + 14)}px`;
+          tooltip.style.top = `${Math.max(12, event.clientY - 24)}px`;
+        })
+        .on("mouseleave", function () {
+          tooltip.classList.add("hidden");
+        });
+
+      dots.exit().remove();
+    }
+
+    function updateVisualPositions(instance) {
+      const currentK = instance.currentTransform.k || 1;
+
+      instance.mapLayer.selectAll("path.district-path")
+        .attr("stroke-width", d => (selectedDistrict === d.properties.TOWNNAME ? 1.8 : 0.85) / Math.pow(currentK, 0.5));
+
+      instance.labelLayer.selectAll("text.district-label")
+        .attr("y", d => instance.pathGenerator.centroid(d)[1] + 3 / Math.pow(currentK, 0.85))
+        .attr("font-size", d => {
+          const isUrban = URBAN_DISTRICTS.has(d.properties.TOWNNAME);
+          const baseSize = isUrban ? 9.5 : 10.5;
+          return `${baseSize / Math.pow(currentK, 0.85)}px`;
+        })
+        .style("stroke-width", `${3 / Math.pow(currentK, 0.85)}px`);
+
+      instance.flowLayer.selectAll("path.flow-arc")
+        .attr("stroke-width", d => computeTrailWidth(d, currentK));
+
+      instance.dotLayer.selectAll("circle.active-dot")
+        .attr("cx", d => {
+          const p0 = instance.projection(d.originCoord);
+          const p1 = instance.projection(d.destCoord);
+          if (d.isSame) return p0[0] + (p1[0] - p0[0]) * migrationProgress;
+          const pc = computeBezierControl(p0, p1);
+          return evalQuadraticBezier(p0, pc, p1, migrationProgress)[0];
+        })
+        .attr("cy", d => {
+          const p0 = instance.projection(d.originCoord);
+          const p1 = instance.projection(d.destCoord);
+          if (d.isSame) return p0[1] + (p1[1] - p0[1]) * migrationProgress;
+          const pc = computeBezierControl(p0, p1);
+          return evalQuadraticBezier(p0, pc, p1, migrationProgress)[1];
+        })
+        .attr("r", d => computeDotRadius(d, migrationProgress, currentK))
+        .attr("fill", d => {
+          if (migrationProgress < 0.04) return "#0284c7";
+          if (d.isUnanswered) return "#64748b";
+          if (d.isSame) return "#059669";
+          return getTrajectoryColor(d, instance.modeType);
+        })
+        .attr("stroke", d => {
+          if (migrationProgress < 0.04 || d.isUnanswered) return "#ffffff";
+          if (d.isSame) return "#a7f3d0";
+          return d.distanceKm < 6 ? "#475569" : "#ffffff";
+        });
+    }
+
+    function updateAllDotPositionsFast() {
+      Object.values(mapInstances).forEach(inst => {
+        if (inst && inst.dotLayer) {
+          updateVisualPositions(inst);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 5. 平滑移動動畫控制與統計側欄更新
+    // =========================================================================
+    function updateAnimStatusBadge() {
+      const badge = document.getElementById("anim-status-badge");
+      const pct = Math.round(migrationProgress * 100);
+      if (pct === 0) {
+        badge.textContent = "狀態：原居住地分布 (0%)";
+        badge.className = "px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-medium";
+      } else if (pct < 100) {
+        badge.textContent = `狀態：移動模擬中 (${pct}%)`;
+        badge.className = "px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium";
+      } else {
+        badge.textContent = "狀態：已抵達活動區 (100%)";
+        badge.className = "px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium";
+      }
+    }
+
+    function startMigrationAnimation() {
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      migrationProgress = 0;
+      updateAllDotPositionsFast();
+      updateAnimStatusBadge();
+
+      const duration = 1450;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const rawT = Math.min(1, elapsed / duration);
+        migrationProgress = easeInOutCubic(rawT);
+        updateAllDotPositionsFast();
+        updateAnimStatusBadge();
+
+        if (rawT < 1) {
+          animFrameId = requestAnimationFrame(tick);
+        } else {
+          animFrameId = null;
+        }
+      }
+      animFrameId = requestAnimationFrame(tick);
+    }
+
+    function updateStatsSidebar() {
+      const activeMode = currentView === "weekend" ? "weekend" : "weekday";
+      const dataList = activeMode === "weekend" ? weekendTrajectories : weekdayTrajectories;
+      const validList = dataList.filter(d => !d.isUnanswered);
+
+      const selTitle = document.getElementById("sel-dist-title");
+      const selDetail = document.getElementById("sel-dist-detail");
+      const clearBtn = document.getElementById("btn-clear-district");
+      const listContainer = document.getElementById("top-flows-list");
+
+      if (selectedDistrict) {
+        clearBtn.classList.remove("hidden");
+        const outbound = validList.filter(d => d.origin === selectedDistrict && !d.isSame);
+        const inbound = validList.filter(d => d.dest === selectedDistrict && !d.isSame);
+        const stay = validList.filter(d => d.origin === selectedDistrict && d.isSame);
+
+        selTitle.textContent = `${selectedDistrict}（${activeMode === "weekend" ? "假日" : "平日"}流向）`;
+        selDetail.innerHTML = `
+          同區活動：<b>${stay.length}</b> 筆｜
+          跨區流出：<b>${outbound.length}</b> 筆｜
+          跨區流入：<b>${inbound.length}</b> 筆
+        `;
+      } else {
+        clearBtn.classList.add("hidden");
+        const crossCount = validList.filter(d => !d.isSame).length;
+        const sameCount = validList.filter(d => d.isSame).length;
+        selTitle.textContent = `全臺中市總覽（${activeMode === "weekend" ? "假日" : "平日"}活動）`;
+        selDetail.innerHTML = `
+          有效活動軌跡共 <b>${validList.length}</b> 筆（同區活動 <b>${sameCount}</b> 筆、跨區移動 <b>${crossCount}</b> 筆）。點擊地圖行政區可篩選該區明細。
+        `;
+      }
+
+      // 統計熱門流向路徑
+      const pairCounts = {};
+      validList.forEach(d => {
+        if (selectedDistrict && d.origin !== selectedDistrict && d.dest !== selectedDistrict) return;
+        const key = `${d.origin} → ${d.dest}`;
+        if (!pairCounts[key]) {
+          pairCounts[key] = { label: key, count: 0, isSame: d.isSame, totalDist: 0 };
+        }
+        pairCounts[key].count += 1;
+        pairCounts[key].totalDist += d.distanceKm;
+      });
+
+      const sortedPairs = Object.values(pairCounts)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 14);
+
+      listContainer.innerHTML = sortedPairs.map(item => {
+        const avgDist = (item.totalDist / item.count).toFixed(1);
+        const badgeClass = item.isSame
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : "bg-rose-50 text-rose-700 border-rose-200";
+        return `
+          <div class="flex items-center justify-between px-2.5 py-2 rounded-lg border border-slate-100 bg-slate-50/70">
+            <div>
+              <div class="font-semibold text-slate-800">${item.label}</div>
+              <div class="text-[11px] text-slate-500">${item.isSame ? "同區內活動" : `跨區移動｜平均距離 ${avgDist} km`}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full border text-xs font-bold ${badgeClass}">
+              ${item.count} 筆
+            </span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function refreshAllMapsAndStats() {
+      Object.values(mapInstances).forEach(inst => {
+        if (inst) renderMapInstance(inst);
+      });
+      updateStatsSidebar();
+    }
+
+    function switchViewMode(viewMode) {
+      currentView = viewMode;
+      const btnWd = document.getElementById("btn-view-weekday");
+      const btnWe = document.getElementById("btn-view-weekend");
+      const btnCmp = document.getElementById("btn-view-compare");
+
+      [btnWd, btnWe, btnCmp].forEach(b => {
+        b.className = "px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition";
+      });
+
+      const mapGrid = document.getElementById("map-grid");
+      const panelPrimary = document.getElementById("panel-primary");
+      const panelSecondary = document.getElementById("panel-secondary");
+      const titlePrimary = document.getElementById("title-primary");
+
+      if (viewMode === "weekday") {
+        btnWd.className = "px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs transition";
+        mapGrid.className = "grid grid-cols-1 gap-3 flex-1";
+        panelSecondary.classList.add("hidden");
+        panelSecondary.classList.remove("flex");
+        titlePrimary.textContent = "平日主要活動區分布與移動流向";
+        createMapInstance("canvas-primary", "primary", "weekday");
+      } else if (viewMode === "weekend") {
+        btnWe.className = "px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs transition";
+        mapGrid.className = "grid grid-cols-1 gap-3 flex-1";
+        panelSecondary.classList.add("hidden");
+        panelSecondary.classList.remove("flex");
+        titlePrimary.textContent = "假日主要活動區分布與移動流向";
+        createMapInstance("canvas-primary", "primary", "weekend");
+      } else {
+        btnCmp.className = "px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs transition";
+        mapGrid.className = "grid grid-cols-1 xl:grid-cols-2 gap-3 flex-1";
+        panelSecondary.classList.remove("hidden");
+        panelSecondary.classList.add("flex");
+        titlePrimary.textContent = "平日主要活動區（近淺 → 遠深）";
+        createMapInstance("canvas-primary", "primary", "weekday");
+        createMapInstance("canvas-secondary", "secondary", "weekend");
+      }
+
+      updateStatsSidebar();
+    }
+
+    // =========================================================================
+    // 6. 載入臺中市行政區邊界（支援線上 TopoJSON 與離線幾何備援）
+    // =========================================================================
+    function generateFallbackFeatures() {
+      return Object.entries(FALLBACK_DISTRICT_CENTERS).map(([name, [lon, lat]]) => {
+        const rLon = URBAN_DISTRICTS.has(name) ? 0.016 : 0.036;
+        const rLat = URBAN_DISTRICTS.has(name) ? 0.014 : 0.030;
+        const pts = [];
+        for (let i = 0; i < 8; i++) {
+          const ang = (i * Math.PI * 2) / 8;
+          pts.push([lon + Math.cos(ang) * rLon, lat + Math.sin(ang) * rLat]);
+        }
+        pts.push(pts[0]);
+        return {
+          type: "Feature",
+          properties: { TOWNNAME: name, COUNTYNAME: "臺中市" },
+          geometry: { type: "Polygon", coordinates: [pts] }
+        };
+      });
+    }
+
+    async function loadTaichungGeoData() {
+      const urls = [
+        "https://cdn.jsdelivr.net/npm/taiwan-atlas/towns-10t.json",
+        "https://unpkg.com/taiwan-atlas/towns-10t.json"
+      ];
+
+      for (const url of urls) {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) continue;
+          const topo = await resp.json();
+          const objKey = Object.keys(topo.objects)[0];
+          const allTowns = topojson.feature(topo, topo.objects[objKey]).features;
+          const filtered = allTowns.filter(f => {
+            const c = f.properties.COUNTYNAME || f.properties.COUNTY || "";
+            return c.includes("臺中") || c.includes("台中");
+          });
+          if (filtered.length >= 25) {
+            filtered.forEach(f => {
+              f.properties.TOWNNAME = (f.properties.TOWNNAME || f.properties.TOWN || "").trim();
+            });
+            return filtered;
+          }
+        } catch (err) {
+          console.warn("GeoJSON fetch fallback:", err);
+        }
+      }
+      return generateFallbackFeatures();
+    }
+
+    // =========================================================================
+    // 7. Python 程式碼範本與事件綁定
+    // =========================================================================
+    const PYTHON_SCRIPT = `import math
+import random
+import pandas as pd
+import geopandas as gpd
+import matplotlib.pyplot as plt
+from shapely.geometry import Point
+
+# 1. 讀取問卷 Excel 並解析居住地與平假日活動區
+df = pd.read_excel("輕軌問卷 (回覆).xlsx", sheet_name="表單回覆 1")
+
+def parse_zones(val):
+    if pd.isna(val):
+        return []
+    return [p.strip().split("(")[0].strip() for p in str(val).split(",")]
+
+col_home = "台中"
+df["weekday_list"] = df["平日主要活動區域?(單選"].apply(parse_zones)
+df["weekend_list"] = df["假日主要活動區域?(單選"].apply(parse_zones)
+
+# 2. 載入臺中市行政區圖資並定義區內隨機取樣函式
+taichung_gdf = gpd.read_file("taichung_towns.geojson")
+poly_map = dict(zip(taichung_gdf["TOWNNAME"], taichung_gdf.geometry))
+
+def sample_point(zone_name, rng):
+    poly = poly_map.get(zone_name)
+    if poly is None:
+        return Point(120.475 + rng.uniform(-0.02, 0.02), 24.18 + rng.uniform(-0.08, 0.08))
+    minx, miny, maxx, maxy = poly.bounds
+    for _ in range(150):
+        pt = Point(rng.uniform(minx, maxx), rng.uniform(miny, maxy))
+        if poly.contains(pt):
+            return pt
+    return poly.representative_point()
+
+# 3. 繪製平日 vs 假日並排流向散布圖（複選 k 個活動區時點面積依 1/k 縮小；距離越遠顏色越深）
+def haversine_km(p1, p2):
+    r = 6371.0
+    lat1, lon1, lat2, lon2 = map(math.radians, [p1.y, p1.x, p2.y, p2.x])
+    dlat, dlon = lat2 - lat1, lon2 - lon1
+    a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "Noto Sans TC", "Arial Unicode MS"]
+plt.rcParams["axes.unicode_minus"] = False
+
+fig, axes = plt.subplots(1, 2, figsize=(20, 10), dpi=150)
+modes = [("weekday_list", "平日主要活動區與居住地移動軌跡", plt.cm.PuRd),
+         ("weekend_list", "假日主要活動區與居住地移動軌跡", plt.cm.BuPu)]
+
+rng = random.Random(42)
+BASE_MARKER_SIZE = 44  # 單選 1 區時的基準面積 (pt^2)
+MIN_MARKER_SIZE = 10   # 複選多區時的最小可視面積下限
+
+for ax, (col_name, title, cmap) in zip(axes, modes):
+    taichung_gdf.plot(ax=ax, color="#FFFFFF", edgecolor="#64748B", linewidth=0.8)
+
+    # 僅標示純行政區名稱（不顯示人數）
+    for _, zrow in taichung_gdf.iterrows():
+        c = zrow.geometry.representative_point()
+        ax.text(c.x, c.y, zrow["TOWNNAME"], fontsize=8, ha="center", va="center", color="#1E293B")
+
+    for _, row in df.iterrows():
+        home_zone = str(row[col_home]).strip()
+        origin_pt = sample_point(home_zone, rng)
+        dest_list = row[col_name]
+
+        if not dest_list:
+            ax.scatter(origin_pt.x, origin_pt.y, color="#64748B", s=BASE_MARKER_SIZE, zorder=4, edgecolors="white", linewidth=0.6)
+            continue
+
+        k = len(dest_list)
+        marker_size = max(MIN_MARKER_SIZE, BASE_MARKER_SIZE / k)
+        trail_lw = max(0.35, 1.8 / k)
+
+        for dest_zone in dest_list:
+            dest_pt = sample_point(dest_zone, rng)
+            if home_zone == dest_zone:
+                ax.scatter(dest_pt.x, dest_pt.y, color="#059669", s=marker_size, zorder=4, edgecolors="white", linewidth=0.6)
+            else:
+                # 依移動距離（0~24 km）映射到色階：距離越近越淺，越遠越深
+                dist_km = haversine_km(origin_pt, dest_pt)
+                norm_t = min(1.0, max(0.22, (dist_km / 24.0) ** 0.78))
+                flow_color = cmap(norm_t)
+
+                ax.annotate(
+                    "", xy=(dest_pt.x, dest_pt.y), xytext=(origin_pt.x, origin_pt.y),
+                    arrowprops=dict(arrowstyle="->", color=flow_color, lw=trail_lw, alpha=0.55, connectionstyle="arc3,rad=0.18"),
+                    zorder=3
+                )
+                ax.scatter(dest_pt.x, dest_pt.y, color=flow_color, s=marker_size, zorder=5, edgecolors="#334155", linewidth=0.5)
+
+    ax.set_title(title, fontsize=14, fontweight="bold")
+    ax.axis("off")
+
+plt.tight_layout()
+plt.savefig("taichung_activity_flow_scatter.png", dpi=200)
+plt.show()`;
+
+    function bindEvents() {
+      document.getElementById("btn-view-weekday").addEventListener("click", () => switchViewMode("weekday"));
+      document.getElementById("btn-view-weekend").addEventListener("click", () => switchViewMode("weekend"));
+      document.getElementById("btn-view-compare").addEventListener("click", () => switchViewMode("compare"));
+
+      document.getElementById("btn-reset-home").addEventListener("click", () => {
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+        migrationProgress = 0;
+        updateAllDotPositionsFast();
+        updateAnimStatusBadge();
+      });
+
+      document.getElementById("btn-play-migration").addEventListener("click", startMigrationAnimation);
+
+      document.getElementById("btn-snap-dest").addEventListener("click", () => {
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+        migrationProgress = 1.0;
+        updateAllDotPositionsFast();
+        updateAnimStatusBadge();
+      });
+
+      document.getElementById("chk-show-labels").addEventListener("change", (e) => {
+        showLabels = e.target.checked;
+        refreshAllMapsAndStats();
+      });
+
+      const chkTrails = document.getElementById("chk-show-trails");
+      const selTrailScope = document.getElementById("select-trail-scope");
+      const chkTrailExtIn = document.getElementById("chk-trail-ext-in");
+      const chkTrailExtOut = document.getElementById("chk-trail-ext-out");
+      const chkShowDots = document.getElementById("chk-show-dots");
+
+      chkTrails.addEventListener("change", (e) => {
+        showTrails = e.target.checked;
+        selTrailScope.disabled = !showTrails;
+        chkTrailExtIn.disabled = !showTrails;
+        chkTrailExtOut.disabled = !showTrails;
+        chkShowDots.disabled = !showTrails;
+        if (!showTrails) {
+          showDots = true;
+          chkShowDots.checked = true;
+        }
+        refreshAllMapsAndStats();
+      });
+
+      selTrailScope.addEventListener("change", (e) => {
+        trailScope = e.target.value;
+        refreshAllMapsAndStats();
+      });
+
+      chkTrailExtIn.addEventListener("change", (e) => {
+        showTrailExtIn = e.target.checked;
+        refreshAllMapsAndStats();
+      });
+
+      chkTrailExtOut.addEventListener("change", (e) => {
+        showTrailExtOut = e.target.checked;
+        refreshAllMapsAndStats();
+      });
+
+      chkShowDots.addEventListener("change", (e) => {
+        showDots = e.target.checked;
+        refreshAllMapsAndStats();
+      });
+
+      document.getElementById("select-flow-filter").addEventListener("change", (e) => {
+        currentFilter = e.target.value;
+        refreshAllMapsAndStats();
+      });
+
+      document.getElementById("btn-resample").addEventListener("click", () => {
+        buildAllTrajectories();
+        refreshAllMapsAndStats();
+      });
+
+      document.getElementById("btn-zoom-urban").addEventListener("click", () => {
+        Object.values(mapInstances).forEach(inst => {
+          if (!inst) return;
+          const urbanCenter = inst.projection([120.675, 24.155]);
+          const scale = 3.2;
+          const tx = inst.width / 2 - urbanCenter[0] * scale;
+          const ty = inst.height / 2 - urbanCenter[1] * scale;
+          inst.svg.transition().duration(550).call(
+            inst.zoomBehavior.transform,
+            d3.zoomIdentity.translate(tx, ty).scale(scale)
+          );
+        });
+      });
+
+      document.getElementById("btn-zoom-reset").addEventListener("click", () => {
+        Object.values(mapInstances).forEach(inst => {
+          if (!inst) return;
+          inst.svg.transition().duration(550).call(
+            inst.zoomBehavior.transform,
+            d3.zoomIdentity
+          );
+        });
+      });
+
+      document.getElementById("btn-clear-district").addEventListener("click", () => {
+        selectedDistrict = null;
+        refreshAllMapsAndStats();
+      });
+
+      // Python 程式碼彈窗
+      const codeModal = document.getElementById("code-modal");
+      document.getElementById("python-code-block").textContent = PYTHON_SCRIPT;
+
+      document.getElementById("btn-toggle-code").addEventListener("click", () => {
+        codeModal.classList.remove("hidden");
+      });
+      document.getElementById("btn-close-code").addEventListener("click", () => {
+        codeModal.classList.add("hidden");
+      });
+      document.getElementById("btn-copy-code").addEventListener("click", () => {
+        const textarea = document.createElement("textarea");
+        textarea.value = PYTHON_SCRIPT;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        const btn = document.getElementById("btn-copy-code");
+        btn.textContent = "已複製！";
+        setTimeout(() => (btn.textContent = "複製程式碼"), 1600);
+      });
+
+      window.addEventListener("resize", () => {
+        switchViewMode(currentView);
+      });
+    }
+
+    // 啟動應用程式
+    window.onload = async function () {
+      taichungFeatures = await loadTaichungGeoData();
+      featureLookup = {};
+      taichungFeatures.forEach(f => {
+        featureLookup[f.properties.TOWNNAME] = f;
+      });
+
+      buildAllTrajectories();
+      bindEvents();
+      switchViewMode("weekday");
+      updateAnimStatusBadge();
+    };
+  </script>
+</body>
+</html>
