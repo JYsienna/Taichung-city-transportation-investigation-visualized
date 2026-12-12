@@ -1005,8 +1005,13 @@
       exportBtn.classList.add("opacity-60", "cursor-not-allowed");
 
       const activeKeys = currentView === "compare" ? ["primary", "secondary"] : ["primary"];
-      const panelW = 860;
-      const panelH = 620;
+      const firstVb = (mapInstances[activeKeys[0]].svg.attr("viewBox") || "0 0 720 520").split(/\s+/).map(Number);
+      const srcW = Math.max(1, firstVb[2] || 720);
+      const srcH = Math.max(1, firstVb[3] || 520);
+      const aspectRatio = srcH / srcW;
+
+      const panelW = activeKeys.length === 2 ? 760 : 960;
+      const panelH = Math.round(panelW * aspectRatio);
       const headerH = 44;
       const footerH = 44;
       const totalW = activeKeys.length === 2 ? panelW * 2 : panelW;
@@ -1060,21 +1065,21 @@
         ctx.font = "bold 17px 'Noto Sans TC', 'Inter', sans-serif";
         const mainTitle = currentView === "compare"
           ? "臺中市居住地與平假日主要活動區移動流向比較"
-          : (currentView === "weekend" ? "臺中市居住地與假日主要活動區移動流向" : "臺中市居住地與平日主要活動區移動流向");
-        ctx.fillText(mainTitle, 20, 28);
-
-        ctx.fillStyle = "#475569";
-        ctx.font = "14px 'Noto Sans TC', 'Inter', sans-serif";
-        ctx.textAlign = "right";
-        ctx.fillText(`移動進度：${Math.round(pct * 100)}%`, totalW - 20, 28);
-        ctx.textAlign = "left";
-
-        // 繪製地圖 SVG 影像
+        // 繪製地圖 SVG 影像（嚴格維持原始 viewBox 等比例置中，避免任何拉伸變形）
         imgs.forEach((img, i) => {
           const x0 = i * panelW;
           ctx.fillStyle = "#f0f9ff";
           ctx.fillRect(x0, headerH, panelW, panelH);
-          ctx.drawImage(img, x0, headerH, panelW, panelH);
+
+          const imgW = img.naturalWidth || img.width || panelW;
+          const imgH = img.naturalHeight || img.height || panelH;
+          const scale = Math.min(panelW / imgW, panelH / imgH);
+          const drawW = imgW * scale;
+          const drawH = imgH * scale;
+          const offsetX = x0 + (panelW - drawW) / 2;
+          const offsetY = headerH + (panelH - drawH) / 2;
+
+          ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
           if (activeKeys.length === 2) {
             ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
             ctx.fillRect(x0 + 14, headerH + 12, 168, 28);
