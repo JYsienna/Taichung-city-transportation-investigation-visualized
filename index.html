@@ -87,6 +87,9 @@
         <button id="btn-snap-dest" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
           3. 直接顯示活動區散布
         </button>
+        <button id="btn-export-image" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs transition inline-flex items-center gap-1.5" title="將目前地圖畫面匯出為高解析度 PNG 圖片">
+          <span>下載圖片</span>
+        </button>
         <button id="btn-export-video" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold shadow-xs transition inline-flex items-center gap-1.5" title="自動錄製從居住地移動至活動區的動畫影片並下載">
           <span>下載移動影片</span>
         </button>
@@ -987,6 +990,144 @@
       });
     }
 
+    function renderCompositeSnapshot(ctx, imgs, pct, activeKeys, panelW, panelH, headerH, footerH, totalW, totalH) {
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(0, 0, totalW, totalH);
+
+      // 頂部標題列
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, totalW, headerH);
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 17px 'Noto Sans TC', 'Inter', sans-serif";
+      const mainTitle = currentView === "compare"
+        ? "臺中市居住地與平假日主要活動區移動流向比較"
+        : (currentView === "weekend"
+            ? "臺中市居住地與假日主要活動區移動流向"
+            : "臺中市居住地與平日主要活動區移動流向");
+      ctx.fillText(mainTitle, 18, 28);
+
+      ctx.fillStyle = "#475569";
+      ctx.font = "600 13px 'Noto Sans TC', 'Inter', sans-serif";
+      ctx.textAlign = "right";
+      const statusText = pct === 0
+        ? "狀態：原居住地分布 (0%)"
+        : (pct >= 1 ? "狀態：主要活動區分布 (100%)" : `移動進度：${Math.round(pct * 100)}%`);
+      ctx.fillText(statusText, totalW - 18, 28);
+      ctx.textAlign = "left";
+
+      // 繪製地圖 SVG 影像（嚴格維持原始 viewBox 等比例置中，避免任何拉伸變形）
+      imgs.forEach((img, i) => {
+        const x0 = i * panelW;
+        ctx.fillStyle = "#f0f9ff";
+        ctx.fillRect(x0, headerH, panelW, panelH);
+
+        const imgW = img.naturalWidth || img.width || panelW;
+        const imgH = img.naturalHeight || img.height || panelH;
+        const scale = Math.min(panelW / imgW, panelH / imgH);
+        const drawW = imgW * scale;
+        const drawH = imgH * scale;
+        const offsetX = x0 + (panelW - drawW) / 2;
+        const offsetY = headerH + (panelH - drawH) / 2;
+
+        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+        if (activeKeys.length === 2) {
+          ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+          ctx.fillRect(x0 + 14, headerH + 12, 168, 28);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 13px 'Noto Sans TC', sans-serif";
+          ctx.fillText(i === 0 ? "平日主要活動區" : "假日主要活動區", x0 + 26, headerH + 31);
+        }
+      });
+
+      // 底部簡明圖例列
+      const fy = headerH + panelH;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, fy, totalW, footerH);
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.moveTo(0, fy);
+      ctx.lineTo(totalW, fy);
+      ctx.stroke();
+
+      ctx.fillStyle = "#059669";
+      ctx.beginPath();
+      ctx.arc(26, fy + 22, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#334155";
+      ctx.font = "13px 'Noto Sans TC', sans-serif";
+      ctx.fillText("同區活動", 38, fy + 27);
+
+      ctx.fillStyle = "#e11d48";
+      ctx.beginPath();
+      ctx.arc(124, fy + 22, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#334155";
+      ctx.fillText("平日跨區（近淺→遠深）", 136, fy + 27);
+
+      ctx.fillStyle = "#4f46e5";
+      ctx.beginPath();
+      ctx.arc(312, fy + 22, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#334155";
+      ctx.fillText("假日跨區（近淺→遠深）", 324, fy + 27);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#64748b";
+      ctx.fillText("點面積＝活動區複選權重（1/k）", totalW - 20, fy + 27);
+      ctx.textAlign = "left";
+    }
+
+    async function exportMapImage() {
+      if (isExportingVideo) return;
+      const imgBtn = document.getElementById("btn-export-image");
+      imgBtn.disabled = true;
+      imgBtn.classList.add("opacity-60", "cursor-not-allowed");
+
+      try {
+        const activeKeys = currentView === "compare" ? ["primary", "secondary"] : ["primary"];
+        const firstVb = (mapInstances[activeKeys[0]].svg.attr("viewBox") || "0 0 720 520").split(/\s+/).map(Number);
+        const srcW = Math.max(1, firstVb[2] || 720);
+        const srcH = Math.max(1, firstVb[3] || 520);
+        const aspectRatio = srcH / srcW;
+
+        const panelW = activeKeys.length === 2 ? 760 : 960;
+        const panelH = Math.round(panelW * aspectRatio);
+        const headerH = 44;
+        const footerH = 44;
+        const totalW = activeKeys.length === 2 ? panelW * 2 : panelW;
+        const totalH = headerH + panelH + footerH;
+        const dpr = 2; // 2x 高解析度輸出
+
+        const offCanvas = document.createElement("canvas");
+        offCanvas.width = totalW * dpr;
+        offCanvas.height = totalH * dpr;
+        const ctx = offCanvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        const imgs = await Promise.all(
+          activeKeys.map(k => svgToImage(mapInstances[k].svg.node()))
+        );
+        renderCompositeSnapshot(ctx, imgs, migrationProgress, activeKeys, panelW, panelH, headerH, footerH, totalW, totalH);
+
+        offCanvas.toBlob((blob) => {
+          if (!blob) return;
+          const dlUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          const viewLabel = currentView === "compare" ? "平假日比較" : (currentView === "weekend" ? "假日活動區" : "平日活動區");
+          const distLabel = selectedDistrict ? `_${selectedDistrict}` : "";
+          a.href = dlUrl;
+          a.download = `臺中市${viewLabel}${distLabel}_分布與流向圖.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+        }, "image/png");
+      } finally {
+        imgBtn.disabled = false;
+        imgBtn.classList.remove("opacity-60", "cursor-not-allowed");
+      }
+    }
+
     async function exportMigrationVideo() {
       if (isExportingVideo) return;
       if (typeof MediaRecorder === "undefined") {
@@ -1055,87 +1196,7 @@
       });
 
       function drawCompositeFrame(imgs, pct) {
-        ctx.fillStyle = "#f8fafc";
-        ctx.fillRect(0, 0, totalW, totalH);
-
-        // 頂部標題列
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, totalW, headerH);
-        ctx.fillStyle = "#0f172a";
-        ctx.font = "bold 17px 'Noto Sans TC', 'Inter', sans-serif";
-        const mainTitle = currentView === "compare"
-          ? "臺中市居住地與平假日主要活動區移動流向比較"
-          : (currentView === "weekend"
-              ? "臺中市居住地與假日主要活動區移動流向"
-              : "臺中市居住地與平日主要活動區移動流向");
-        ctx.fillText(mainTitle, 18, 28);
-
-        ctx.fillStyle = "#475569";
-        ctx.font = "600 13px 'Noto Sans TC', 'Inter', sans-serif";
-        ctx.textAlign = "right";
-        ctx.fillText(`移動進度：${Math.round(pct * 100)}%`, totalW - 18, 28);
-        ctx.textAlign = "left";
-
-        // 繪製地圖 SVG 影像（嚴格維持原始 viewBox 等比例置中，避免任何拉伸變形）
-        imgs.forEach((img, i) => {
-          const x0 = i * panelW;
-          ctx.fillStyle = "#f0f9ff";
-          ctx.fillRect(x0, headerH, panelW, panelH);
-
-          const imgW = img.naturalWidth || img.width || panelW;
-          const imgH = img.naturalHeight || img.height || panelH;
-          const scale = Math.min(panelW / imgW, panelH / imgH);
-          const drawW = imgW * scale;
-          const drawH = imgH * scale;
-          const offsetX = x0 + (panelW - drawW) / 2;
-          const offsetY = headerH + (panelH - drawH) / 2;
-
-          ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-          if (activeKeys.length === 2) {
-            ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-            ctx.fillRect(x0 + 14, headerH + 12, 168, 28);
-            ctx.fillStyle = "#ffffff";
-            ctx.font = "bold 13px 'Noto Sans TC', sans-serif";
-            ctx.fillText(i === 0 ? "平日主要活動區" : "假日主要活動區", x0 + 26, headerH + 31);
-          }
-        });
-
-        // 底部簡明圖例列
-        const fy = headerH + panelH;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, fy, totalW, footerH);
-        ctx.strokeStyle = "#e2e8f0";
-        ctx.beginPath();
-        ctx.moveTo(0, fy);
-        ctx.lineTo(totalW, fy);
-        ctx.stroke();
-
-        ctx.fillStyle = "#059669";
-        ctx.beginPath();
-        ctx.arc(26, fy + 22, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#334155";
-        ctx.font = "13px 'Noto Sans TC', sans-serif";
-        ctx.fillText("同區活動", 38, fy + 27);
-
-        ctx.fillStyle = "#e11d48";
-        ctx.beginPath();
-        ctx.arc(124, fy + 22, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#334155";
-        ctx.fillText("平日跨區（近淺→遠深）", 136, fy + 27);
-
-        ctx.fillStyle = "#4f46e5";
-        ctx.beginPath();
-        ctx.arc(312, fy + 22, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#334155";
-        ctx.fillText("假日跨區（近淺→遠深）", 324, fy + 27);
-
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#64748b";
-        ctx.fillText("點面積＝活動區複選權重（1/k）", totalW - 20, fy + 27);
-        ctx.textAlign = "left";
+        renderCompositeSnapshot(ctx, imgs, pct, activeKeys, panelW, panelH, headerH, footerH, totalW, totalH);
       }
 
       try {
@@ -1480,6 +1541,8 @@ plt.show()`;
       });
 
       document.getElementById("btn-play-migration").addEventListener("click", startMigrationAnimation);
+
+      document.getElementById("btn-export-image").addEventListener("click", exportMapImage);
 
       document.getElementById("btn-export-video").addEventListener("click", exportMigrationVideo);
 
