@@ -87,6 +87,9 @@
         <button id="btn-snap-dest" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
           3. 直接顯示活動區散布
         </button>
+        <button id="btn-export-video" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold shadow-xs transition inline-flex items-center gap-1.5" title="自動錄製從居住地移動至活動區的動畫影片並下載">
+          <span>下載移動影片</span>
+        </button>
         <span id="anim-status-badge" class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
           狀態：已抵達活動區 (100%)
         </span>
@@ -917,7 +920,10 @@
     // =========================================================================
     // 5. 平滑移動動畫控制與統計側欄更新
     // =========================================================================
+    let isExportingVideo = false;
+
     function updateAnimStatusBadge() {
+      if (isExportingVideo) return;
       const badge = document.getElementById("anim-status-badge");
       const pct = Math.round(migrationProgress * 100);
       if (pct === 0) {
@@ -929,6 +935,226 @@
       } else {
         badge.textContent = "狀態：已抵達活動區 (100%)";
         badge.className = "px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium";
+      }
+    }
+
+    function startMigrationAnimation() {
+      if (isExportingVideo) return;
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      migrationProgress = 0;
+      updateAllDotPositionsFast();
+      updateAnimStatusBadge();
+
+      const duration = 1450;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const rawT = Math.min(1, elapsed / duration);
+        migrationProgress = easeInOutCubic(rawT);
+        updateAllDotPositionsFast();
+        updateAnimStatusBadge();
+
+        if (rawT < 1) {
+          animFrameId = requestAnimationFrame(tick);
+        } else {
+          animFrameId = null;
+        }
+      }
+      animFrameId = requestAnimationFrame(tick);
+    }
+
+    function svgToImage(svgEl) {
+      return new Promise((resolve, reject) => {
+        const clone = svgEl.cloneNode(true);
+        clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        const vb = (svgEl.getAttribute("viewBox") || "0 0 720 520").split(/\s+/).map(Number);
+        clone.setAttribute("width", vb[2]);
+        clone.setAttribute("height", vb[3]);
+        const svgStr = new XMLSerializer().serializeToString(clone);
+        const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = (err) => {
+          URL.revokeObjectURL(url);
+          reject(err);
+        };
+        img.src = url;
+      });
+    }
+
+    async function exportMigrationVideo() {
+      if (isExportingVideo) return;
+      if (typeof MediaRecorder === "undefined") {
+        const badge = document.getElementById("anim-status-badge");
+        badge.textContent = "此瀏覽器不支援直接錄製影片";
+        badge.className = "px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-medium";
+        return;
+      }
+
+      isExportingVideo = true;
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+
+      const exportBtn = document.getElementById("btn-export-video");
+      const badge = document.getElementById("anim-status-badge");
+      exportBtn.disabled = true;
+      exportBtn.classList.add("opacity-60", "cursor-not-allowed");
+
+      const activeKeys = currentView === "compare" ? ["primary", "secondary"] : ["primary"];
+      const panelW = 860;
+      const panelH = 620;
+      const headerH = 44;
+      const footerH = 44;
+      const totalW = activeKeys.length === 2 ? panelW * 2 : panelW;
+      const totalH = headerH + panelH + footerH;
+
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = totalW;
+      offCanvas.height = totalH;
+      const ctx = offCanvas.getContext("2d");
+
+      const mimeCandidates = [
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm"
+      ];
+      const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || "";
+      const stream = offCanvas.captureStream(30);
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4500000 })
+        : new MediaRecorder(stream);
+
+      const chunks = [];
+      recorder.ondataavailable = e => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      const recordingDone = new Promise(resolve => {
+        recorder.onstop = () => {
+          const videoBlob = new Blob(chunks, { type: mimeType || "video/webm" });
+          const dlUrl = URL.createObjectURL(videoBlob);
+          const a = document.createElement("a");
+          const viewLabel = currentView === "compare" ? "平假日比較" : (currentView === "weekend" ? "假日活動區" : "平日活動區");
+          a.href = dlUrl;
+          a.download = `臺中市${viewLabel}_居住與活動區移動動畫.webm`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+          resolve();
+        };
+      });
+
+      function drawCompositeFrame(imgs, pct) {
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(0, 0, totalW, totalH);
+
+        // 頂部標題列
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, totalW, headerH);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 17px 'Noto Sans TC', 'Inter', sans-serif";
+        const mainTitle = currentView === "compare"
+          ? "臺中市居住地與平假日主要活動區移動流向比較"
+          : (currentView === "weekend" ? "臺中市居住地與假日主要活動區移動流向" : "臺中市居住地與平日主要活動區移動流向");
+        ctx.fillText(mainTitle, 20, 28);
+
+        ctx.fillStyle = "#475569";
+        ctx.font = "14px 'Noto Sans TC', 'Inter', sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(`移動進度：${Math.round(pct * 100)}%`, totalW - 20, 28);
+        ctx.textAlign = "left";
+
+        // 繪製地圖 SVG 影像
+        imgs.forEach((img, i) => {
+          const x0 = i * panelW;
+          ctx.fillStyle = "#f0f9ff";
+          ctx.fillRect(x0, headerH, panelW, panelH);
+          ctx.drawImage(img, x0, headerH, panelW, panelH);
+          if (activeKeys.length === 2) {
+            ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+            ctx.fillRect(x0 + 14, headerH + 12, 168, 28);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 13px 'Noto Sans TC', sans-serif";
+            ctx.fillText(i === 0 ? "平日主要活動區" : "假日主要活動區", x0 + 26, headerH + 31);
+          }
+        });
+
+        // 底部簡明圖例列
+        const fy = headerH + panelH;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, fy, totalW, footerH);
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.moveTo(0, fy);
+        ctx.lineTo(totalW, fy);
+        ctx.stroke();
+
+        ctx.fillStyle = "#059669";
+        ctx.beginPath();
+        ctx.arc(26, fy + 22, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#334155";
+        ctx.font = "13px 'Noto Sans TC', sans-serif";
+        ctx.fillText("同區活動", 38, fy + 27);
+
+        ctx.fillStyle = "#e11d48";
+        ctx.beginPath();
+        ctx.arc(124, fy + 22, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#334155";
+        ctx.fillText("平日跨區（近淺→遠深）", 136, fy + 27);
+
+        ctx.fillStyle = "#4f46e5";
+        ctx.beginPath();
+        ctx.arc(312, fy + 22, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#334155";
+        ctx.fillText("假日跨區（近淺→遠深）", 324, fy + 27);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#64748b";
+        ctx.fillText("點面積＝活動區複選權重（1/k）", totalW - 20, fy + 27);
+        ctx.textAlign = "left";
+      }
+
+      try {
+        recorder.start();
+        const totalFrames = 96; // 約 3.2 秒 @ 30fps（0~18 幀起點停留、18~72 幀平滑移動、72~96 幀終點停留）
+
+        for (let f = 0; f <= totalFrames; f++) {
+          let rawT = 0;
+          if (f <= 18) {
+            rawT = 0;
+          } else if (f <= 72) {
+            rawT = (f - 18) / (72 - 18);
+          } else {
+            rawT = 1;
+          }
+          migrationProgress = easeInOutCubic(rawT);
+          updateAllDotPositionsFast();
+
+          badge.textContent = `錄製影片中... ${Math.round((f / totalFrames) * 100)}%`;
+          badge.className = "px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-200 font-medium";
+
+          const imgs = await Promise.all(
+            activeKeys.map(k => svgToImage(mapInstances[k].svg.node()))
+          );
+          drawCompositeFrame(imgs, migrationProgress);
+          await new Promise(r => setTimeout(r, 33));
+        }
+
+        recorder.stop();
+        await recordingDone;
+      } finally {
+        isExportingVideo = false;
+        exportBtn.disabled = false;
+        exportBtn.classList.remove("opacity-60", "cursor-not-allowed");
+        updateAnimStatusBadge();
       }
     }
 
@@ -1239,7 +1465,10 @@ plt.show()`;
 
       document.getElementById("btn-play-migration").addEventListener("click", startMigrationAnimation);
 
+      document.getElementById("btn-export-video").addEventListener("click", exportMigrationVideo);
+
       document.getElementById("btn-snap-dest").addEventListener("click", () => {
+        if (isExportingVideo) return;
         if (animFrameId) cancelAnimationFrame(animFrameId);
         migrationProgress = 1.0;
         updateAllDotPositionsFast();
