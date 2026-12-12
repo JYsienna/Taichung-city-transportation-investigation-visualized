@@ -1065,6 +1065,17 @@
         ctx.font = "bold 17px 'Noto Sans TC', 'Inter', sans-serif";
         const mainTitle = currentView === "compare"
           ? "臺中市居住地與平假日主要活動區移動流向比較"
+          : (currentView === "weekend"
+              ? "臺中市居住地與假日主要活動區移動流向"
+              : "臺中市居住地與平日主要活動區移動流向");
+        ctx.fillText(mainTitle, 18, 28);
+
+        ctx.fillStyle = "#475569";
+        ctx.font = "600 13px 'Noto Sans TC', 'Inter', sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(`移動進度：${Math.round(pct * 100)}%`, totalW - 18, 28);
+        ctx.textAlign = "left";
+
         // 繪製地圖 SVG 影像（嚴格維持原始 viewBox 等比例置中，避免任何拉伸變形）
         imgs.forEach((img, i) => {
           const x0 = i * panelW;
